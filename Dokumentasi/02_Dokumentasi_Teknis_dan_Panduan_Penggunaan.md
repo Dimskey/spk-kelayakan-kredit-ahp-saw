@@ -5,24 +5,25 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
 ---
 
 ## 1. Prasyarat Lingkungan
-- **PHP**: `8.2+` (terpasang `PHP 8.5.12` via Homebrew)
-- **Composer**: `2.x` (`2.11.2`)
-- **Node.js & npm**: `Node v24+` & `npm`
+- **PHP**: `8.3+` (wajib `^8.3` sesuai `composer.json`)
+- **Composer**: `2.x`
+- **Node.js & npm**: `Node v22+` & `npm`
 - **Database**: `SQLite` (`database/database.sqlite`)
 
 ---
 
 ## 2. Panduan Menjalankan Aplikasi Secara Lokal
 
-1. **Migrasi & Seeding Baseline Kriteria + Bobot AHP**:
+1. **Migrasi & Seeding Baseline Kriteria, Bobot AHP, serta Akun Demo**:
    ```bash
    php artisan migrate:fresh --seed
    ```
+   *(Seeder `DatabaseSeeder` otomatis membuat akun demo default: Email `admin@spk.test` / Password `password`.)*
 2. **Impor Dataset Pelanggan CSV & Hitung Peringkat SAW**:
    ```bash
    php artisan spk:import-csv
    ```
-   *(Secara default membaca `Asets/Customer (3).csv` berisi 2.153 baris pelanggan. Anda dapat menyertakan argumen path khusus: `php artisan spk:import-csv /path/to/file.csv`.)*
+   *(Secara default membaca `Asets/Customer (3).csv` berisi 2.153 baris pelanggan. Anda dapat menyertakan argumen path khusus, misalnya dataset 50 pelanggan variatif: `php artisan spk:import-csv "Asets/Customer_50_Variatif.csv" --replace`.)*
 3. **Kompilasi Asset Frontend (Vite + Tailwind CSS v4 + Alpine.js)**:
    ```bash
    npm install && npm run build
@@ -31,7 +32,7 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
    ```bash
    php artisan serve
    ```
-   Buka browser dan akses: **`http://127.0.0.1:8000`**
+   Buka browser dan akses: **`http://127.0.0.1:8000`** (pengguna yang belum login akan diarahkan ke `/login`).
 
 ---
 
@@ -45,14 +46,21 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
 | **CSV Importer** | `app/Services/Spk/CsvCustomerImporterService.php` | Pembacaan CSV (BOM-safe, auto-delimiter) & *chunked upsert* ke tabel `customers`. |
 | **Assessment Orchestrator** | `app/Services/Spk/SpkAssessmentOrchestratorService.php` | Orkestrasi evaluasi massal populasi pelanggan serta penyimpanan sesi AHP baru. |
 | **Artisan Command** | `app/Console/Commands/ImportSpkCustomersCommand.php` | CLI `php artisan spk:import-csv`. |
+| **Controller Auth** | `app/Http/Controllers/Auth/AuthenticatedSessionController.php`, `RegisteredUserController.php` | Endpoint autentikasi (`/login`, `/register`, `/logout`) dengan proteksi middleware `auth` & `guest`. |
 | **Controller Dashboard** | `app/Http/Controllers/Spk/SpkDashboardController.php` | Endpoint Level 0–3 (`/`), Dossier JSON (`/customers/{customer}/dossier`), Impor (`/import-csv`), dan Ekspor (`/export-csv`). |
 | **Controller AHP Inspector** | `app/Http/Controllers/Spk/AhpInspectorController.php` | Endpoint halaman inspeksi AHP (`/ahp-inspector`), pratinjau real-time (`/ahp-inspector/preview`), simpan (`/apply`), dan reset (`/reset`). |
-| **Views (Anti-AI-Slop)** | `resources/views/layouts/app.blade.php`, `resources/views/spk/dashboard.blade.php`, `resources/views/spk/ahp-inspector.blade.php` | Antarmuka *Swiss Grid / Linear / Stripe* tanpa ornamen gradien neon maupun emoji dekoratif. |
+| **Views Auth** | `resources/views/layouts/guest.blade.php`, `resources/views/auth/login.blade.php`, `register.blade.php`, `partials/showcase-panel.blade.php` | Halaman Login & Register *split-screen* responsif dengan 3 ilustrasi vektor *auto-rotating* dan aksen hijau pastel (`#eef7ef`). |
+| **Views Dashboard** | `resources/views/layouts/app.blade.php`, `resources/views/spk/dashboard.blade.php`, `resources/views/spk/ahp-inspector.blade.php` | Antarmuka *Swiss Grid* selaras aksen hijau pastel (`#eef7ef`), tombol `Logout` merah pastel, tanpa ornamen gradien neon maupun emoji dekoratif. |
 | **Design Contract** | `DESIGN.md` | Spesifikasi token warna, tipografi (`Plus Jakarta Sans` + `JetBrains Mono` `.font-mono-tabular`), dan aturan *Anti-AI-Slop*. |
 
 ---
 
 ## 4. Alur Demonstrasi Web Dashboard (4-Level Drilldown)
+
+### 0. Autentikasi (Login, Register & Logout)
+- Akses `/login` untuk masuk menggunakan akun demo (`admin@spk.test` / `password`) atau klik **Register now** (`/register`) untuk membuat akun analis baru.
+- Panel kanan (atau banner atas pada layar mobile/tablet) menampilkan 3 ilustrasi vektor tema SPK Kredit B2B yang berganti otomatis setiap 4 detik.
+- Setelah masuk ke dashboard, nama pengguna aktif dan tombol **Logout** tampil di pojok kanan header.
 
 ### A. Demonstrasi Drilldown Level 0 $\to$ Level 3
 1. **Level 0 (Executive Portfolio Overview)**:
@@ -81,11 +89,12 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
 ---
 
 ## 5. Pengujian Otomatis (*Automated Testing*)
-Jalankan seluruh *unit test* dan *feature test* menggunakan perintah:
+Jalankan seluruh **35** *unit test* dan *feature test* menggunakan perintah:
 ```bash
-./vendor/bin/phpunit --testdox
+php artisan test
 ```
 Cakupan pengujian meliputi:
+- `tests/Feature/Auth/AuthenticationTest.php` — uji proteksi middleware `auth`, render halaman Login & Register, registrasi akun baru, validasi login, dan logout.
 - `tests/Unit/Spk/CriteriaScoringRuleEngineTest.php` — validasi aturan konversi `C1`–`C5` dan sanitasi data kotor CSV.
 - `tests/Unit/Spk/AhpCalculatorServiceTest.php` — verifikasi eigenvector, $\lambda_{\max}, CI, CR$, deteksi ketidakkonsistenan, dan validasi matriks resiprokal.
 - `tests/Unit/Spk/SawCalculatorServiceTest.php` — verifikasi normalisasi *Benefit* & *Cost*, skor preferensi $V_i$, perankingan, serta ambang batas ToP.

@@ -84,7 +84,11 @@ Berdasarkan proposal dan observasi langsung terhadap `Asets/Customer (3).csv` ($
 ## BAB III — PERANCANGAN SISTEM & ARSITEKTUR DRILLDOWN
 
 ### 3.1 Stack Teknologi & Modul Backend
-Aplikasi dibangun menggunakan **Laravel 13** (PHP 8.5), database **SQLite**, serta **Blade + Alpine.js + Tailwind CSS v4 (Vite)**.
+Aplikasi dibangun menggunakan **Laravel 13** (PHP 8.3+), database **SQLite**, serta **Blade + Alpine.js + Tailwind CSS v4 (Vite)**.
+- **Authentication & Access Control (`app/Http/Controllers/Auth/`)**:
+  - `AuthenticatedSessionController` & `RegisteredUserController`: Menangani proses login, registrasi akun baru, regenerasi sesi, dan logout menggunakan Laravel session guard.
+  - Seluruh endpoint utama (`/`, `/ahp-inspector`, `/export-csv`, `/import-csv`, `/customers/{customer}/dossier`) dilindungi middleware `auth`, sedangkan `/login` dan `/register` menggunakan middleware `guest`.
+  - Antarmuka autentikasi mengusung desain *split-screen* responsif dengan panel showcase hijau pastel (`#eef7ef`) yang menampilkan 3 ilustrasi vektor bergantian otomatis (*auto-rotating*).
 - **Service Layer (`app/Services/Spk/`)**:
   - `CsvCustomerImporterService`: Pembaca CSV (*UTF-8 BOM-safe*, auto-deteksi delimiter, *chunked upsert*).
   - `CriteriaScoringRuleEngine`: Evaluasi deterministik `C1`–`C5` beserta pencatatan `evaluation_trace`.
@@ -190,7 +194,7 @@ Dari pemrosesan penuh file `Asets/Customer (3).csv` ($2.153$ pelanggan aktif), d
 
 ### 5.1 Kesimpulan
 1. Sistem Pendukung Keputusan kelayakan fasilitas kredit (*Term of Payment*) berbasis **AHP dan SAW** telah berhasil dibangun menggunakan **Laravel 13** dan mampu memproses **2.153 pelanggan** secara deterministik.
-2. Seluruh rumus matematis AHP ($\lambda_{\max}, CI, CR$) dan SAW ($r_{ij}, w_j \cdot r_{ij}, V_i$) terbukti identik dengan perhitungan manual dan lolos **24 pengujian otomatis** (*unit & feature tests*).
+2. Seluruh rumus matematis AHP ($\lambda_{\max}, CI, CR$) dan SAW ($r_{ij}, w_j \cdot r_{ij}, V_i$) terbukti identik dengan perhitungan manual dan lolos **35 pengujian otomatis** (*unit & feature tests*, termasuk pengujian autentikasi Login, Register, dan Logout).
 3. Desain **4-Level Interactive Drilldown** dan antarmuka *Anti-AI-Slop* memberikan visibilitas penuh kepada manajemen mulai dari pola kohort portofolio hingga inspeksi sel CSV asli per pelanggan.
 
 ### 5.2 Saran Pengembangan Lanjutan

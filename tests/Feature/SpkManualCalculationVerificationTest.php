@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\User;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
 use Database\Seeders\SpkCriteriaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -195,7 +196,7 @@ class SpkManualCalculationVerificationTest extends TestCase
 
         app(SpkAssessmentOrchestratorService::class)->recalculateForActiveSession();
 
-        $res = $this->get('/export-csv?top=NET_30');
+        $res = $this->actingAs(User::factory()->create())->get('/export-csv?top=NET_30');
         $res->assertStatus(200);
         $this->assertStringStartsWith('text/csv', (string) $res->headers->get('content-type'));
 

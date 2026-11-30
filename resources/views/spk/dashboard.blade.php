@@ -296,7 +296,7 @@
                 @else
                     @foreach ($activeFilterBreadcrumbs as $crumb)
                         <a href="{{ $crumb['remove_url'] }}"
-                           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-zinc-900 text-white hover:bg-zinc-700 transition-colors">
+                           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-[#eef7ef] text-emerald-950 border border-emerald-300 hover:bg-[#dff0e1] transition-colors font-medium">
                             <span>{{ $crumb['label'] }}</span>
                             <span class="font-mono-tabular text-[10px] opacity-80">&times;</span>
                         </a>
@@ -313,7 +313,7 @@
                         x-show="compareList.length >= 2"
                         x-cloak
                         x-on:click="compareModalOpen = true"
-                        class="px-2.5 py-1 rounded-xs bg-zinc-950 text-white text-xs font-medium hover:bg-zinc-800 transition-colors cursor-pointer">
+                        class="px-2.5 py-1 rounded-xs bg-[#eef7ef] text-emerald-950 border border-emerald-300 text-xs font-semibold hover:bg-[#dff0e1] transition-colors cursor-pointer">
                     Bandingkan (<span class="font-mono-tabular" x-text="compareList.length"></span>)
                 </button>
 
@@ -391,7 +391,7 @@
                 <option value="100" @selected((int) $filters['per_page'] === 100)>100 / hal</option>
             </select>
 
-            <button type="submit" class="px-3 py-1.5 bg-zinc-950 text-white rounded-sm text-xs font-medium hover:bg-zinc-800 transition-colors cursor-pointer">
+            <button type="submit" class="px-3 py-1.5 bg-[#eef7ef] text-emerald-950 border border-emerald-300 rounded-sm text-xs font-semibold hover:bg-[#dff0e1] transition-colors cursor-pointer">
                 Terapkan
             </button>
         </form>
@@ -891,7 +891,7 @@
                     <input type="file"
                            name="csv_file"
                            accept=".csv,text/csv"
-                           class="w-full p-2 border border-hairline rounded-sm bg-canvas text-xs file:mr-3 file:py-1 file:px-2.5 file:border-0 file:bg-zinc-900 file:text-white file:rounded-xs file:text-xs">
+                           class="w-full p-2 border border-hairline rounded-sm bg-canvas text-xs file:mr-3 file:py-1 file:px-2.5 file:border file:border-emerald-300 file:bg-[#eef7ef] file:text-emerald-950 file:font-medium file:rounded-xs file:text-xs">
                     <p class="mt-1.5 text-[11px] text-muted">
                         Kosongkan pilihan file jika ingin melakukan sinkronisasi ulang dari dataset bawaan <span class="font-mono-tabular">Asets/Customer (3).csv</span>.
                     </p>
@@ -926,7 +926,7 @@
 
                 <div class="flex items-center justify-end gap-2 pt-2 border-t border-hairline">
                     <button type="button" x-on:click="csvModalOpen = false" class="px-3 py-1.5 border border-hairline rounded-sm text-muted hover:text-ink cursor-pointer">Batal</button>
-                    <button type="submit" class="px-3 py-1.5 bg-zinc-950 text-white rounded-sm font-medium hover:bg-zinc-800 cursor-pointer">Jalankan Impor &amp; Evaluasi</button>
+                    <button type="submit" class="px-3 py-1.5 bg-[#eef7ef] text-emerald-950 border border-emerald-300 rounded-sm font-semibold hover:bg-[#dff0e1] cursor-pointer">Jalankan Impor &amp; Evaluasi</button>
                 </div>
             </form>
         </div>
@@ -1041,7 +1041,7 @@
             },
 
             segmentColor(idx) {
-                return ['bg-zinc-950', 'bg-zinc-700', 'bg-zinc-500', 'bg-zinc-400', 'bg-emerald-700'][idx % 5];
+                return ['bg-emerald-700', 'bg-emerald-500', 'bg-[#93d09f]', 'bg-[#b7e4bd]', 'bg-amber-500'][idx % 5];
             }
         };
     }

@@ -188,7 +188,7 @@
                         x-on:click="applyMatrix()"
                         :disabled="!calc.is_consistent || applying"
                         class="px-3.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        :class="calc.is_consistent ? 'bg-zinc-950 text-white hover:bg-zinc-800' : 'bg-rose-100 text-rose-800 border border-rose-300'">
+                        :class="calc.is_consistent ? 'bg-[#eef7ef] text-emerald-950 border border-emerald-300 hover:bg-[#dff0e1]' : 'bg-rose-100 text-rose-800 border border-rose-300'">
                     <span x-show="!applying">Terapkan Bobot &amp; Hitung Ulang Pelanggan</span>
                     <span x-show="applying" x-cloak>Menyimpan &amp; Menghitung SAW...</span>
                 </button>

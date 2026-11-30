@@ -6,6 +6,7 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\User;
 use App\Services\Spk\AhpCalculatorService;
 use App\Services\Spk\CsvCustomerImporterService;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
@@ -17,6 +18,13 @@ use Tests\TestCase;
 class SpkDashboardAndAhpWebTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAs(User::factory()->create());
+    }
 
     private function seedSampleCustomersAndAssessments(): array
     {

@@ -12,9 +12,18 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_public_landing_page_can_be_rendered_for_guests(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertStatus(200);
+        $response->assertSee('SPK KREDIT B2B');
+        $response->assertSee('Coba Simulasi Live');
+    }
+
     public function test_guests_are_redirected_to_login_from_protected_routes(): void
     {
-        $this->get('/')->assertRedirect('/login');
+        $this->get('/dashboard')->assertRedirect('/login');
         $this->get('/ahp-inspector')->assertRedirect('/login');
         $this->get('/export-csv')->assertRedirect('/login');
     }

@@ -6,6 +6,8 @@ use App\Http\Controllers\Spk\AhpInspectorController;
 use App\Http\Controllers\Spk\SpkDashboardController;
 use Illuminate\Support\Facades\Route;
 
+Route::view('/', 'landing')->name('landing');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
@@ -16,7 +18,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
-    Route::get('/', [SpkDashboardController::class, 'index'])->name('spk.dashboard');
+    Route::get('/dashboard', [SpkDashboardController::class, 'index'])->name('spk.dashboard');
     Route::get('/export-csv', [SpkDashboardController::class, 'exportCsv'])->name('spk.export.csv');
     Route::get('/customers/{customer}/dossier', [SpkDashboardController::class, 'dossier'])->name('spk.customers.dossier');
     Route::post('/import-csv', [SpkDashboardController::class, 'importCsv'])->name('spk.import.csv');

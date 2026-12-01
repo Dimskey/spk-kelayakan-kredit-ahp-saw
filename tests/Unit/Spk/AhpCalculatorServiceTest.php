@@ -84,4 +84,48 @@ class AhpCalculatorServiceTest extends TestCase
 
         $this->service->calculate($badMatrix);
     }
+
+    public function test_flexible_matrix_sizes_two_three_six_and_seven_calculate_properly(): void
+    {
+        // n = 2 (RI = 0.00 => always CR = 0)
+        $m2 = $this->service->buildReciprocalMatrix(2, [0 => [1 => 3.0]]);
+        $res2 = $this->service->calculate($m2);
+        $this->assertSame(2, $res2['matrix_size']);
+        $this->assertEqualsWithDelta(0.0, $res2['ri'], 0.0001);
+        $this->assertEqualsWithDelta(0.0, $res2['cr'], 0.0001);
+        $this->assertTrue($res2['is_consistent']);
+        $this->assertEqualsWithDelta(0.75, $res2['weights'][0], 0.0001);
+        $this->assertEqualsWithDelta(0.25, $res2['weights'][1], 0.0001);
+
+        // n = 3 (RI = 0.58)
+        $m3 = $this->service->buildReciprocalMatrix(3, [
+            0 => [1 => 2.0, 2 => 4.0],
+            1 => [2 => 2.0],
+        ]);
+        $res3 = $this->service->calculate($m3);
+        $this->assertSame(3, $res3['matrix_size']);
+        $this->assertEqualsWithDelta(0.58, $res3['ri'], 0.0001);
+        $this->assertEqualsWithDelta(0.0, $res3['cr'], 0.0001);
+        $this->assertTrue($res3['is_consistent']);
+        $this->assertEqualsWithDelta(1.0, array_sum($res3['weights']), 0.0001);
+
+        // n = 6 (RI = 1.24)
+        $m6 = $this->service->buildReciprocalMatrix(6, [
+            0 => [1 => 2.0, 2 => 3.0],
+            1 => [2 => 2.0],
+        ]);
+        $res6 = $this->service->calculate($m6);
+        $this->assertSame(6, $res6['matrix_size']);
+        $this->assertEqualsWithDelta(1.24, $res6['ri'], 0.0001);
+        $this->assertTrue($res6['is_consistent']);
+        $this->assertEqualsWithDelta(1.0, array_sum($res6['weights']), 0.0001);
+
+        // n = 7 (RI = 1.32)
+        $m7 = $this->service->buildReciprocalMatrix(7, []);
+        $res7 = $this->service->calculate($m7);
+        $this->assertSame(7, $res7['matrix_size']);
+        $this->assertEqualsWithDelta(1.32, $res7['ri'], 0.0001);
+        $this->assertEqualsWithDelta(0.0, $res7['cr'], 0.0001);
+        $this->assertCount(7, $res7['weights']);
+    }
 }

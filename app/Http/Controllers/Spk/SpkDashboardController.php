@@ -7,13 +7,13 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\SpkSetting;
 use App\Services\Spk\CsvCustomerImporterService;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
 use Database\Seeders\SpkCriteriaSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -54,6 +54,7 @@ class SpkDashboardController extends Controller
     public function index(Request $request): View
     {
         [$activeSession, $criteria] = $this->ensureInitialized();
+        $thresholds = SpkSetting::getTopThresholds();
 
         $macro = $this->buildMacroOverview($activeSession);
         $matrices = $this->buildCrossTabulationMatrices($activeSession);
@@ -72,12 +73,20 @@ class SpkDashboardController extends Controller
             'preference_score' => 'customer_assessments.preference_score',
             'customer_code' => 'customers.customer_code',
             'customer_name' => 'customers.customer_name',
-            'c1' => 'customer_assessments.c1_score',
-            'c2' => 'customer_assessments.c2_score',
-            'c3' => 'customer_assessments.c3_score',
-            'c4' => 'customer_assessments.c4_score',
-            'c5' => 'customer_assessments.c5_score',
         ];
+        $legacySortCols = [
+            'C1' => 'customer_assessments.c1_score',
+            'C2' => 'customer_assessments.c2_score',
+            'C3' => 'customer_assessments.c3_score',
+            'C4' => 'customer_assessments.c4_score',
+            'C5' => 'customer_assessments.c5_score',
+        ];
+        foreach ($criteria as $criterion) {
+            $cCode = $criterion->code;
+            $cKey = strtolower($cCode);
+            $sortMap[$cKey] = $legacySortCols[$cCode]
+                ?? DB::raw("CAST(json_extract(customer_assessments.criteria_scores, '$.\"{$cCode}\"') AS REAL)");
+        }
 
         $sortKey = array_key_exists($filters['sort'], $sortMap) ? $filters['sort'] : 'rank';
         $sortDir = strtolower($filters['dir']) === 'desc' ? 'desc' : 'asc';
@@ -92,6 +101,8 @@ class SpkDashboardController extends Controller
         return view('spk.dashboard', [
             'activeSession' => $activeSession,
             'criteria' => $criteria,
+            'activeCodes' => $criteria->pluck('code')->all(),
+            'thresholds' => $thresholds,
             'macro' => $macro,
             'matrices' => $matrices,
             'assessments' => $assessments,
@@ -109,6 +120,7 @@ class SpkDashboardController extends Controller
     public function dossier(Customer $customer): JsonResponse
     {
         [$activeSession, $criteria] = $this->ensureInitialized();
+        $thresholds = SpkSetting::getTopThresholds();
 
         $assessment = CustomerAssessment::where('customer_id', $customer->id)
             ->where('ahp_session_id', $activeSession->id)
@@ -125,32 +137,21 @@ class SpkDashboardController extends Controller
         $sawTrace = $trace['saw']['formula_trace'] ?? [];
         $sawExtrema = $trace['saw']['extrema'] ?? [];
 
-        $scoreByCode = [
-            'C1' => $assessment->c1_score,
-            'C2' => $assessment->c2_score,
-            'C3' => $assessment->c3_score,
-            'C4' => $assessment->c4_score,
-            'C5' => $assessment->c5_score,
-        ];
-        $normByCode = [
-            'C1' => $assessment->r1,
-            'C2' => $assessment->r2,
-            'C3' => $assessment->r3,
-            'C4' => $assessment->r4,
-            'C5' => $assessment->r5,
-        ];
-        $weightedByCode = [
-            'C1' => $assessment->w1_r1,
-            'C2' => $assessment->w2_r2,
-            'C3' => $assessment->w3_r3,
-            'C4' => $assessment->w4_r4,
-            'C5' => $assessment->w5_r5,
-        ];
-
+        $scoreByCode = [];
+        $normByCode = [];
+        $weightedByCode = [];
         $criteriaDetails = [];
+
         foreach ($criteria as $criterion) {
             $code = $criterion->code;
-            $weightedVal = (float) ($weightedByCode[$code] ?? 0.0);
+            $rawScore = $assessment->getScoreFor($code) ?? 0.0;
+            $normVal = $assessment->getNormalizedFor($code);
+            $weightedVal = $assessment->getWeightedFor($code);
+
+            $scoreByCode[$code] = $rawScore;
+            $normByCode[$code] = $normVal;
+            $weightedByCode[$code] = $weightedVal;
+
             $contribPct = $assessment->preference_score > 0
                 ? round(($weightedVal / $assessment->preference_score) * 100, 2)
                 : 0.0;
@@ -159,10 +160,12 @@ class SpkDashboardController extends Controller
                 'code' => $code,
                 'name' => $criterion->name,
                 'type' => $criterion->type,
+                'rule_type' => $criterion->rule_type,
+                'target_value' => $criterion->target_value,
                 'weight' => (float) $criterion->weight,
                 'weight_pct' => round((float) $criterion->weight * 100, 2),
-                'score' => (int) ($scoreByCode[$code] ?? 1),
-                'normalized' => (float) ($normByCode[$code] ?? 0.0),
+                'score' => floor($rawScore) == $rawScore ? (int) $rawScore : $rawScore,
+                'normalized' => $normVal,
                 'weighted' => $weightedVal,
                 'contribution_pct' => $contribPct,
                 'rubric' => $criterion->rubric,
@@ -173,7 +176,7 @@ class SpkDashboardController extends Controller
             ];
         }
 
-        $narrative = $this->buildUnderwritingNarrative($customer, $assessment, $criteriaDetails);
+        $narrative = $this->buildUnderwritingNarrative($customer, $assessment, $criteriaDetails, $thresholds);
 
         return response()->json([
             'customer' => [
@@ -207,7 +210,7 @@ class SpkDashboardController extends Controller
                 'scores' => $scoreByCode,
                 'normalized' => $normByCode,
                 'weighted' => $weightedByCode,
-                'thresholds' => $trace['saw']['thresholds'] ?? ['net_30' => 0.80, 'net_14' => 0.60],
+                'thresholds' => $trace['saw']['thresholds'] ?? $thresholds,
                 'ahp_session' => [
                     'id' => $activeSession->id,
                     'name' => $activeSession->name,
@@ -279,7 +282,7 @@ class SpkDashboardController extends Controller
 
         $filename = 'spk-peringkat-kredit-ahp-saw.csv';
 
-        return response()->streamDownload(function () use ($query): void {
+        return response()->streamDownload(function () use ($query, $criteria): void {
             $handle = fopen('php://output', 'wb');
             if ($handle === false) {
                 return;
@@ -288,59 +291,54 @@ class SpkDashboardController extends Controller
             // UTF-8 BOM for clean Excel opening
             fwrite($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
+            $headers = [
                 'Rank',
                 'Customer Code',
                 'Customer Name',
                 'Business Entity',
                 'Customer Type',
                 'Current Payment Term',
-                'C1 (Badan Usaha)',
-                'C2 (Legalitas)',
-                'C3 (Identitas PIC)',
-                'C4 (Repeat Order)',
-                'C5 (Risiko Anomali)',
-                'r1',
-                'r2',
-                'r3',
-                'r4',
-                'r5',
-                'w1_r1',
-                'w2_r2',
-                'w3_r3',
-                'w4_r4',
-                'w5_r5',
-                'Preference Score (V_i)',
-                'Recommended ToP',
-            ], ',', '"', '');
+            ];
+            foreach ($criteria as $criterion) {
+                $headers[] = "{$criterion->code} ({$criterion->name})";
+            }
+            foreach ($criteria as $criterion) {
+                $headers[] = "r_{$criterion->code}";
+            }
+            foreach ($criteria as $criterion) {
+                $headers[] = "w*r_{$criterion->code}";
+            }
+            $headers[] = 'Preference Score (V_i)';
+            $headers[] = 'Recommended ToP';
+
+            fputcsv($handle, $headers, ',', '"', '');
 
             foreach ($query->cursor() as $assessment) {
                 $cust = $assessment->customer;
-                fputcsv($handle, [
+                $row = [
                     $assessment->rank,
                     $cust->customer_code,
                     $cust->customer_name,
                     $cust->business_entity,
                     $cust->customer_type,
                     $cust->current_payment_term,
-                    $assessment->c1_score,
-                    $assessment->c2_score,
-                    $assessment->c3_score,
-                    $assessment->c4_score,
-                    $assessment->c5_score,
-                    number_format((float) $assessment->r1, 6, '.', ''),
-                    number_format((float) $assessment->r2, 6, '.', ''),
-                    number_format((float) $assessment->r3, 6, '.', ''),
-                    number_format((float) $assessment->r4, 6, '.', ''),
-                    number_format((float) $assessment->r5, 6, '.', ''),
-                    number_format((float) $assessment->w1_r1, 6, '.', ''),
-                    number_format((float) $assessment->w2_r2, 6, '.', ''),
-                    number_format((float) $assessment->w3_r3, 6, '.', ''),
-                    number_format((float) $assessment->w4_r4, 6, '.', ''),
-                    number_format((float) $assessment->w5_r5, 6, '.', ''),
-                    number_format((float) $assessment->preference_score, 6, '.', ''),
-                    $assessment->recommended_top,
-                ], ',', '"', '');
+                ];
+
+                foreach ($criteria as $criterion) {
+                    $score = $assessment->getScoreFor($criterion->code);
+                    $row[] = $score === null ? '' : (floor($score) == $score ? (int) $score : $score);
+                }
+                foreach ($criteria as $criterion) {
+                    $row[] = number_format($assessment->getNormalizedFor($criterion->code), 6, '.', '');
+                }
+                foreach ($criteria as $criterion) {
+                    $row[] = number_format($assessment->getWeightedFor($criterion->code), 6, '.', '');
+                }
+
+                $row[] = number_format((float) $assessment->preference_score, 6, '.', '');
+                $row[] = $assessment->recommended_top;
+
+                fputcsv($handle, $row, ',', '"', '');
             }
 
             fclose($handle);
@@ -355,8 +353,13 @@ class SpkDashboardController extends Controller
             app(SpkCriteriaSeeder::class)->run();
         }
 
+        $criteria = Criterion::active()->orderBy('sort_order')->orderBy('id')->get();
+        if ($criteria->count() < SpkAssessmentOrchestratorService::MIN_CRITERIA) {
+            app(SpkCriteriaSeeder::class)->run();
+            $criteria = Criterion::active()->orderBy('sort_order')->orderBy('id')->get();
+        }
+
         $activeSession = AhpSession::where('is_active', true)->firstOrFail();
-        $criteria = Criterion::orderBy('sort_order')->get();
 
         return [$activeSession, $criteria];
     }
@@ -416,6 +419,7 @@ class SpkDashboardController extends Controller
     private function buildCrossTabulationMatrices(AhpSession $session): array
     {
         $entityRows = CustomerAssessment::where('ahp_session_id', $session->id)
+            ->whereNotNull('c1_score')
             ->selectRaw('c1_score, recommended_top, COUNT(*) as cnt')
             ->groupBy('c1_score', 'recommended_top')
             ->get();
@@ -440,6 +444,8 @@ class SpkDashboardController extends Controller
         }
 
         $typeRows = CustomerAssessment::where('ahp_session_id', $session->id)
+            ->whereNotNull('c4_score')
+            ->whereNotNull('c5_score')
             ->selectRaw('c4_score, c5_score, COUNT(*) as cnt')
             ->groupBy('c4_score', 'c5_score')
             ->get();
@@ -556,7 +562,8 @@ class SpkDashboardController extends Controller
     private function buildUnderwritingNarrative(
         Customer $customer,
         CustomerAssessment $assessment,
-        array $criteriaDetails
+        array $criteriaDetails,
+        array $thresholds
     ): array {
         $strengths = [];
         $riskFactors = [];
@@ -565,26 +572,33 @@ class SpkDashboardController extends Controller
             $ruleText = $detail['rule_trace']['rule_matched'] ?? '';
             if ($detail['normalized'] >= 0.80) {
                 $strengths[] = "{$detail['code']} ({$detail['name']}): {$ruleText}";
-            } elseif ($detail['normalized'] < 0.60 || ($detail['code'] === 'C5' && $detail['score'] >= 3)) {
+            } elseif ($detail['normalized'] < 0.60 || ($detail['type'] === 'cost' && $detail['score'] >= 3)) {
                 $riskFactors[] = "{$detail['code']} ({$detail['name']}): {$ruleText}";
             }
         }
 
         $verdictLabel = self::TOP_LABELS[$assessment->recommended_top] ?? $assessment->recommended_top;
+        $net30 = (float) ($thresholds['net_30'] ?? 0.80);
+        $net14 = (float) ($thresholds['net_14'] ?? 0.60);
+
         $verdictSummary = match ($assessment->recommended_top) {
             'NET_30' => sprintf(
-                'Pelanggan meraih skor preferensi V = %.4f (≥ 0.8000), memenuhi ambang batas tertinggi untuk fasilitas kredit %s.',
+                'Pelanggan meraih skor preferensi V = %.4f (≥ %.2f), memenuhi ambang batas tertinggi untuk fasilitas kredit %s.',
                 $assessment->preference_score,
+                $net30,
                 $verdictLabel
             ),
             'NET_14' => sprintf(
-                'Pelanggan meraih skor preferensi V = %.4f (0.6000 – 0.7999), layak memperoleh fasilitas kredit bersyarat %s dengan pemantauan dokumen.',
+                'Pelanggan meraih skor preferensi V = %.4f (%.2f – %.2f), layak memperoleh fasilitas kredit bersyarat %s dengan pemantauan dokumen.',
                 $assessment->preference_score,
+                $net14,
+                max(0, $net30 - 0.0001),
                 $verdictLabel
             ),
             default => sprintf(
-                'Pelanggan meraih skor preferensi V = %.4f (< 0.6000), sehingga sistem merekomendasikan pembayaran %s untuk mitigasi risiko gagal bayar.',
+                'Pelanggan meraih skor preferensi V = %.4f (< %.2f), sehingga sistem merekomendasikan pembayaran %s untuk mitigasi risiko gagal bayar.',
                 $assessment->preference_score,
+                $net14,
                 $verdictLabel
             ),
         };

@@ -5,7 +5,9 @@ namespace Database\Seeders;
 use App\Models\AhpComparison;
 use App\Models\AhpSession;
 use App\Models\Criterion;
+use App\Models\SpkSetting;
 use App\Services\Spk\AhpCalculatorService;
+use App\Services\Spk\SawCalculatorService;
 use Illuminate\Database\Seeder;
 
 class SpkCriteriaSeeder extends Seeder
@@ -17,6 +19,8 @@ class SpkCriteriaSeeder extends Seeder
                 'code' => 'C1',
                 'name' => 'Bentuk Badan Usaha',
                 'type' => 'benefit',
+                'rule_type' => 'builtin_c1',
+                'target_value' => null,
                 'description' => 'Mengukur bonafiditas legal entitas perusahaan pelanggan.',
                 'source_columns' => ['businessEntity', 'businessEntityName', 'NAME'],
                 'rubric' => [
@@ -26,12 +30,16 @@ class SpkCriteriaSeeder extends Seeder
                     2 => 'PD / Toko / UD',
                     1 => 'Individu / Perorangan / Kosong',
                 ],
+                'rule_config' => null,
                 'sort_order' => 1,
+                'is_active' => true,
             ],
             [
                 'code' => 'C2',
                 'name' => 'Kelengkapan Legalitas Usaha',
                 'type' => 'benefit',
+                'rule_type' => 'builtin_c2',
+                'target_value' => null,
                 'description' => 'Mengecek kelengkapan izin operasional dan kepatuhan pajak.',
                 'source_columns' => ['npwp', 'nib', 'sppkp'],
                 'rubric' => [
@@ -40,12 +48,16 @@ class SpkCriteriaSeeder extends Seeder
                     2 => 'Ada 1 dokumen legal valid',
                     1 => 'Kosong semua (0 dokumen)',
                 ],
+                'rule_config' => null,
                 'sort_order' => 2,
+                'is_active' => true,
             ],
             [
                 'code' => 'C3',
                 'name' => 'Validitas Identitas PIC',
                 'type' => 'benefit',
+                'rule_type' => 'builtin_c3',
+                'target_value' => null,
                 'description' => 'Memastikan eksistensi dan jejak kependudukan penanggung jawab perusahaan.',
                 'source_columns' => ['pic', 'nik', 'imgKtp'],
                 'rubric' => [
@@ -54,24 +66,32 @@ class SpkCriteriaSeeder extends Seeder
                     3 => 'Hanya Foto KTP atau identitas parsial',
                     1 => 'Kosong semua',
                 ],
+                'rule_config' => null,
                 'sort_order' => 3,
+                'is_active' => true,
             ],
             [
                 'code' => 'C4',
                 'name' => 'Potensi Repeat Order',
                 'type' => 'benefit',
+                'rule_type' => 'builtin_c4',
+                'target_value' => null,
                 'description' => 'Menilai kapasitas serapan pembelian berdasarkan tipe pelanggan.',
                 'source_columns' => ['customerType'],
                 'rubric' => [
                     5 => 'Reseller',
                     3 => 'Enduser / Lainnya',
                 ],
+                'rule_config' => null,
                 'sort_order' => 4,
+                'is_active' => true,
             ],
             [
                 'code' => 'C5',
                 'name' => 'Risiko Fraud / Data Anomali',
                 'type' => 'cost',
+                'rule_type' => 'builtin_c5',
+                'target_value' => null,
                 'description' => 'Mendeteksi indikasi fraud berdasarkan kelengkapan kontak dan kecocokan alamat domisili operasional.',
                 'source_columns' => ['DELIVERY ADDRESS', 'billingAddress', 'deliveryPhone', 'email'],
                 'rubric' => [
@@ -79,9 +99,17 @@ class SpkCriteriaSeeder extends Seeder
                     3 => 'Risiko Sedang: Alamat beda tapi kontak lengkap (atau alamat sama & kontak tidak lengkap)',
                     5 => 'Risiko Tinggi: Alamat beda & kontak tidak lengkap',
                 ],
+                'rule_config' => null,
                 'sort_order' => 5,
+                'is_active' => true,
             ],
         ];
+
+        $baselineCodes = array_column($criteriaDefinitions, 'code');
+        Criterion::whereNotIn('code', $baselineCodes)->update([
+            'is_active' => false,
+            'weight' => 0.0,
+        ]);
 
         $criteriaModels = [];
         foreach ($criteriaDefinitions as $def) {
@@ -90,6 +118,11 @@ class SpkCriteriaSeeder extends Seeder
                 $def
             );
         }
+
+        SpkSetting::firstOrCreate(
+            ['key' => 'top_thresholds'],
+            ['value' => SawCalculatorService::DEFAULT_THRESHOLDS]
+        );
 
         // Standard B2B credit underwriting baseline matrix (CR ≈ 0.0074)
         $ahpService = app(AhpCalculatorService::class);

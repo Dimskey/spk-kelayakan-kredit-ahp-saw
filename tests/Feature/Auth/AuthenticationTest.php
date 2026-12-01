@@ -39,10 +39,33 @@ class AuthenticationTest extends TestCase
 
     public function test_database_seeder_does_not_create_hardcoded_admin_user_without_env(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $prevEmail = $_ENV['SEED_ADMIN_EMAIL'] ?? null;
+        $prevPass = $_ENV['SEED_ADMIN_PASSWORD'] ?? null;
 
-        $this->assertSame(0, User::count());
-        $this->assertDatabaseMissing('users', ['email' => 'admin@spk.test']);
+        putenv('SEED_ADMIN_EMAIL=');
+        putenv('SEED_ADMIN_PASSWORD=');
+        $_ENV['SEED_ADMIN_EMAIL'] = '';
+        $_ENV['SEED_ADMIN_PASSWORD'] = '';
+        $_SERVER['SEED_ADMIN_EMAIL'] = '';
+        $_SERVER['SEED_ADMIN_PASSWORD'] = '';
+
+        try {
+            $this->seed(DatabaseSeeder::class);
+
+            $this->assertSame(0, User::count());
+            $this->assertDatabaseMissing('users', ['email' => 'admin@spk.test']);
+        } finally {
+            if ($prevEmail !== null) {
+                putenv("SEED_ADMIN_EMAIL={$prevEmail}");
+                $_ENV['SEED_ADMIN_EMAIL'] = $prevEmail;
+                $_SERVER['SEED_ADMIN_EMAIL'] = $prevEmail;
+            }
+            if ($prevPass !== null) {
+                putenv("SEED_ADMIN_PASSWORD={$prevPass}");
+                $_ENV['SEED_ADMIN_PASSWORD'] = $prevPass;
+                $_SERVER['SEED_ADMIN_PASSWORD'] = $prevPass;
+            }
+        }
     }
 
     public function test_new_users_can_register(): void

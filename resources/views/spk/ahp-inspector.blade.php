@@ -8,12 +8,16 @@
         <span class="text-muted">CR AKTIF:</span>
         <span class="font-semibold text-ink">{{ number_format($activeSession->cr, 4) }}</span>
         <span class="text-zinc-300">|</span>
-        <span class="text-muted">RI (n=5):</span>
-        <span class="font-semibold text-ink">1.1200</span>
+        <span class="text-muted">RI (n={{ $criteria->count() }}):</span>
+        <span class="font-semibold text-ink">{{ number_format($ahpCalculation['ri'], 4) }}</span>
     </div>
 @endsection
 
 @section('nav_actions')
+    <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
+       class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors">
+        Kelola Kriteria ({{ $criteria->count() }})
+    </a>
     <form method="POST" action="{{ route('spk.ahp.reset') }}">
         @csrf
         <button type="submit"
@@ -63,6 +67,7 @@
         </div>
         <div class="text-xs text-muted">
             Sesi Aktif: <strong class="text-ink font-medium">{{ $activeSession->name }}</strong>
+            &bull; <span class="font-mono-tabular">{{ $criteria->count() }}&times;{{ $criteria->count() }} Matriks</span>
         </div>
     </div>
 
@@ -79,17 +84,17 @@
         <div class="p-3.5">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">Eigenvalue (&lambda;<sub>max</sub>)</div>
             <div class="mt-1 text-xl font-semibold font-mono-tabular text-ink" x-text="Number(calc.lambda_max).toFixed(6)"></div>
-            <div class="text-[10px] font-mono-tabular text-muted">Target ideal: 5.000000</div>
+            <div class="text-[10px] font-mono-tabular text-muted">Target ideal: <span x-text="criteria.length + '.000000'"></span></div>
         </div>
         <div class="p-3.5">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">Consistency Index (CI)</div>
             <div class="mt-1 text-xl font-semibold font-mono-tabular text-ink" x-text="Number(calc.ci).toFixed(6)"></div>
-            <div class="text-[10px] font-mono-tabular text-muted">(&lambda;<sub>max</sub> &minus; 5) / 4</div>
+            <div class="text-[10px] font-mono-tabular text-muted">(&lambda;<sub>max</sub> &minus; <span x-text="criteria.length"></span>) / <span x-text="Math.max(1, criteria.length - 1)"></span></div>
         </div>
         <div class="p-3.5">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">Random Index (RI)</div>
             <div class="mt-1 text-xl font-semibold font-mono-tabular text-ink" x-text="Number(calc.ri).toFixed(4)"></div>
-            <div class="text-[10px] font-mono-tabular text-muted">Tabel Saaty (n = 5)</div>
+            <div class="text-[10px] font-mono-tabular text-muted">Tabel Saaty (n = <span x-text="criteria.length"></span>)</div>
         </div>
         <div class="p-3.5">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">Consistency Ratio (CR)</div>
@@ -104,7 +109,9 @@
     <section class="bg-surface border border-hairline rounded-md overflow-hidden">
         <div class="px-4 py-3 border-b border-hairline bg-subtle/40 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Langkah 1 — Matriks Perbandingan Berpasangan (A<sub>5&times;5</sub>)</span>
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    Langkah 1 — Matriks Perbandingan Berpasangan (A<sub x-text="criteria.length + '×' + criteria.length"></sub>)
+                </span>
                 <h2 class="text-xs font-semibold text-ink">Editor Skala Saaty (Segitiga Atas Dapat Diubah &bull; Segitiga Bawah Otomatis Resiprokal 1/a<sub>ij</sub>)</h2>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -166,7 +173,7 @@
                     <tr class="border-t-2 border-hairline bg-canvas font-mono-tabular text-xs font-semibold text-ink">
                         <td class="px-3.5 py-2.5 font-sans text-[11px] uppercase tracking-wider text-muted">Jumlah Kolom (&Sigma; a<sub>ij</sub>)</td>
                         <template x-for="(sumVal, j) in calc.column_sums" :key="'cs-' + j">
-                            <td class="px-3 py-2.5 text-right border-l border-hairline" x-text="Number(sumVal).toFixed(4)"></td>
+                            <td class="px-3.5 py-2.5 text-right border-l border-hairline" x-text="Number(sumVal).toFixed(4)"></td>
                         </template>
                     </tr>
                 </tfoot>
@@ -277,7 +284,7 @@
                         <div class="flex items-center justify-between px-2.5 py-1 bg-surface border border-hairline rounded-xs"
                              :class="!calc.is_consistent && idx === 0 ? 'border-rose-400 bg-rose-50/70 text-rose-900' : 'text-ink'">
                             <span>
-                                <strong x-text="criteria[dev.row_index].code"></strong> vs <strong x-text="criteria[dev.col_index].code"></strong>
+                                <strong x-text="criteria[dev.row_index]?.code"></strong> vs <strong x-text="criteria[dev.col_index]?.code"></strong>
                                 <span class="text-muted ml-1" x-text="'(input: ' + Number(dev.actual_value).toFixed(2) + ', rasio w: ' + Number(dev.implied_ratio).toFixed(2) + ')'"></span>
                             </span>
                             <span class="font-semibold" x-text="Number(dev.relative_error).toFixed(2) + 'x'"></span>
@@ -291,9 +298,12 @@
     {{-- Criteria Reference & Rubric + Session History --}}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section class="lg:col-span-8 bg-surface border border-hairline rounded-md overflow-hidden">
-            <div class="px-4 py-2.5 border-b border-hairline bg-subtle/40">
-                <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Referensi Pemetaan Data-to-Score</span>
-                <h2 class="text-xs font-semibold text-ink">Definisi Kriteria, Kolom Sumber CSV &amp; Skala Penilaian (C1–C5)</h2>
+            <div class="px-4 py-2.5 border-b border-hairline bg-subtle/40 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Referensi Pemetaan Data-to-Score</span>
+                    <h2 class="text-xs font-semibold text-ink">Definisi Kriteria Aktif, Kolom Sumber CSV &amp; Skala Penilaian ({{ $criteria->count() }} Kriteria)</h2>
+                </div>
+                <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}" class="text-[11px] font-medium text-ink underline">Ubah di Master &rarr;</a>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-xs border-collapse">
@@ -302,7 +312,7 @@
                             <th class="text-left font-semibold px-3.5 py-2">Kode &amp; Sifat</th>
                             <th class="text-left font-semibold px-3 py-2">Kriteria</th>
                             <th class="text-left font-semibold px-3 py-2">Kolom CSV</th>
-                            <th class="text-left font-semibold px-3.5 py-2">Rubrik Skala (1–5)</th>
+                            <th class="text-left font-semibold px-3.5 py-2">Rubrik Skala</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-hairline">
@@ -311,6 +321,9 @@
                                 <td class="px-3.5 py-2.5 align-top whitespace-nowrap">
                                     <span class="font-mono-tabular font-semibold text-ink">{{ $criterion->code }}</span>
                                     <span class="ml-1 text-[10px] font-mono-tabular uppercase px-1.5 py-0.5 rounded-xs border border-hairline text-muted">{{ $criterion->type }}</span>
+                                    @if (in_array($criterion->type, ['target', 'threshold'], true) && $criterion->target_value !== null)
+                                        <div class="mt-1 text-[10px] font-mono-tabular text-muted">T = {{ number_format($criterion->target_value, 2) }}</div>
+                                    @endif
                                 </td>
                                 <td class="px-3 py-2.5 align-top">
                                     <div class="font-semibold text-ink">{{ $criterion->name }}</div>
@@ -345,7 +358,7 @@
                         <div class="min-w-0">
                             <div class="font-medium text-ink truncate">{{ $hist->name }}</div>
                             <div class="text-[11px] font-mono-tabular text-muted">
-                                CR: {{ number_format($hist->cr, 4) }} &bull; &lambda;<sub>max</sub>: {{ number_format($hist->lambda_max, 4) }}
+                                {{ $hist->matrix_size }}&times;{{ $hist->matrix_size }} &bull; CR: {{ number_format($hist->cr, 4) }} &bull; &lambda;<sub>max</sub>: {{ number_format($hist->lambda_max, 4) }}
                             </div>
                         </div>
                         @if ($hist->is_active)
@@ -422,14 +435,30 @@
             },
 
             loadInconsistentDemo() {
+                const n = this.matrix.length;
+                if (n < 3) {
+                    this.applyMessage = 'Matriks 2×2 secara matematis selalu konsisten (CR = 0). Aktifkan minimal 3 kriteria di Master untuk uji inkonsistensi.';
+                    this.applyError = false;
+                    return;
+                }
+
                 const pairs = {
-                    '0-1': 9, '0-2': 1 / 9, '0-3': 5, '0-4': 1,
-                    '1-2': 9, '1-3': 1, '1-4': 7,
-                    '2-3': 1 / 5, '2-4': 1 / 3,
-                    '3-4': 5
+                    '0-1': 9,
+                    '0-2': 1 / 9,
+                    '1-2': 9,
                 };
-                for (let i = 0; i < 5; i++) {
-                    for (let j = 0; j < 5; j++) {
+                if (n >= 4) {
+                    pairs['0-3'] = 5;
+                    pairs['2-3'] = 1 / 5;
+                }
+                if (n >= 5) {
+                    pairs['1-4'] = 7;
+                    pairs['2-4'] = 1 / 3;
+                    pairs['3-4'] = 5;
+                }
+
+                for (let i = 0; i < n; i++) {
+                    for (let j = 0; j < n; j++) {
                         if (i === j) {
                             this.matrix[i][j] = 1;
                         } else if (i < j) {

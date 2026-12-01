@@ -152,4 +152,77 @@ class CriteriaScoringRuleEngineTest extends TestCase
         ]);
         $this->assertSame(5, $highRisk['scores']['C5']);
     }
+
+    public function test_flexible_criteria_rule_types_and_dynamic_counts(): void
+    {
+        $customCriteria = [
+            [
+                'code' => 'C1',
+                'name' => 'Bentuk Badan Usaha',
+                'type' => 'benefit',
+                'rule_type' => 'builtin_c1',
+            ],
+            [
+                'code' => 'C6_DIG',
+                'name' => 'Kelengkapan Kontak Digital',
+                'type' => 'benefit',
+                'rule_type' => 'presence_count',
+                'source_columns' => ['email', 'web', 'mobile1'],
+                'rule_config' => ['score_map' => ['0' => 1, '1' => 2, '2' => 4, '3' => 5]],
+            ],
+            [
+                'code' => 'C7_STAT',
+                'name' => 'Status Aktif',
+                'type' => 'threshold',
+                'rule_type' => 'keyword_map',
+                'source_columns' => ['STATUS'],
+                'rule_config' => [
+                    'match_mode' => 'exact',
+                    'mappings' => [
+                        ['keyword' => 'active', 'score' => 5],
+                        ['keyword' => 'pending', 'score' => 3],
+                    ],
+                    'default_score' => 1,
+                ],
+            ],
+            [
+                'code' => 'C8_KREDIT',
+                'name' => 'Tenor Eksisting',
+                'type' => 'target',
+                'rule_type' => 'numeric_range',
+                'source_columns' => ['paymentTerm'],
+                'rule_config' => [
+                    'ranges' => [
+                        ['min' => 30, 'max' => 60, 'score' => 5],
+                        ['min' => 14, 'max' => 29, 'score' => 3],
+                    ],
+                    'default_score' => 1,
+                ],
+            ],
+        ];
+
+        $customer = [
+            'businessEntity' => 'pt',
+            'email' => 'finance@pt.co.id',
+            'mobile1' => '08123456789',
+            'raw_payload' => [
+                'web' => 'https://pt.co.id',
+            ],
+            'status' => 'Active',
+            'current_payment_term' => '30 Days',
+        ];
+
+        $eval = $this->engine->evaluate($customer, $customCriteria);
+
+        $this->assertCount(4, $eval['scores']);
+        $this->assertSame(5, $eval['scores']['C1']);
+        $this->assertSame(5, $eval['scores']['C6_DIG']);
+        $this->assertSame(5, $eval['scores']['C7_STAT']);
+        $this->assertSame(5, $eval['scores']['C8_KREDIT']);
+        $this->assertSame(3, $eval['trace']['C6_DIG']['valid_count']);
+
+        // Subset of 3 criteria evaluates only those 3
+        $three = $this->engine->evaluate($customer, array_slice($customCriteria, 0, 3));
+        $this->assertSame(['C1', 'C6_DIG', 'C7_STAT'], array_keys($three['scores']));
+    }
 }

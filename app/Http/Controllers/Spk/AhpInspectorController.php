@@ -27,8 +27,17 @@ class AhpInspectorController extends Controller
             app(SpkCriteriaSeeder::class)->run();
         }
 
+        $criteria = Criterion::active()->orderBy('sort_order')->orderBy('id')->get();
+        if ($criteria->count() < SpkAssessmentOrchestratorService::MIN_CRITERIA) {
+            app(SpkCriteriaSeeder::class)->run();
+            $criteria = Criterion::active()->orderBy('sort_order')->orderBy('id')->get();
+        }
+
         $activeSession = AhpSession::where('is_active', true)->firstOrFail();
-        $criteria = Criterion::orderBy('sort_order')->get();
+        if ((int) $activeSession->matrix_size !== $criteria->count()) {
+            $sync = $this->orchestrator->syncAhpWithActiveCriteria('Sinkronisasi Matriks AHP Otomatis');
+            $activeSession = $sync['session'];
+        }
 
         $matrix = $activeSession->raw_matrix_snapshot
             ?: $this->ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
@@ -46,9 +55,14 @@ class AhpInspectorController extends Controller
 
     public function preview(Request $request): JsonResponse
     {
+        $expectedSize = max(
+            SpkAssessmentOrchestratorService::MIN_CRITERIA,
+            Criterion::active()->count()
+        );
+
         $validated = $request->validate([
-            'matrix' => ['required', 'array', 'size:5'],
-            'matrix.*' => ['required', 'array', 'size:5'],
+            'matrix' => ['required', 'array', "size:{$expectedSize}"],
+            'matrix.*' => ['required', 'array', "size:{$expectedSize}"],
             'matrix.*.*' => ['required', 'numeric', 'gt:0'],
         ]);
 
@@ -65,9 +79,14 @@ class AhpInspectorController extends Controller
 
     public function apply(Request $request): JsonResponse|RedirectResponse
     {
+        $expectedSize = max(
+            SpkAssessmentOrchestratorService::MIN_CRITERIA,
+            Criterion::active()->count()
+        );
+
         $validated = $request->validate([
-            'matrix' => ['required', 'array', 'size:5'],
-            'matrix.*' => ['required', 'array', 'size:5'],
+            'matrix' => ['required', 'array', "size:{$expectedSize}"],
+            'matrix.*' => ['required', 'array', "size:{$expectedSize}"],
             'matrix.*.*' => ['required', 'numeric', 'gt:0'],
             'session_name' => ['nullable', 'string', 'max:120'],
         ]);
@@ -88,7 +107,9 @@ class AhpInspectorController extends Controller
         }
 
         $message = sprintf(
-            'Bobot AHP baru disimpan (CR = %.4f) dan %d pelanggan dikalkulasi ulang (%d NET_30, %d NET_14, %d CBD).',
+            'Bobot AHP %dx%d disimpan (CR = %.4f) dan %d pelanggan dikalkulasi ulang (%d NET_30, %d NET_14, %d CBD).',
+            $applied['ahp']['matrix_size'],
+            $applied['ahp']['matrix_size'],
             $applied['ahp']['cr'],
             $applied['saw_summary']['total'],
             $applied['saw_summary']['net_30'],
@@ -118,7 +139,7 @@ class AhpInspectorController extends Controller
         return redirect()
             ->route('spk.ahp.inspector')
             ->with('status', sprintf(
-                'Bobot AHP dikembalikan ke Baseline Default (CR = %.4f) dan %d pelanggan diperbarui.',
+                'Bobot AHP & kriteria dikembalikan ke Baseline Default (5 Kriteria, CR = %.4f) dan %d pelanggan diperbarui.',
                 $summary['cr'],
                 $summary['total']
             ));

@@ -8,6 +8,9 @@
         <span class="text-muted">AHP CR:</span>
         <span class="font-semibold text-ink">{{ number_format($activeSession->cr, 4) }}</span>
         <span class="text-zinc-300">|</span>
+        <span class="font-semibold text-ink">{{ $criteria->count() }}</span>
+        <span class="text-muted">KRITERIA</span>
+        <span class="text-zinc-300">|</span>
         <span class="font-semibold text-ink">{{ number_format($macro['total'], 0, ',', '.') }}</span>
         <span class="text-muted">ENTITAS</span>
     </div>
@@ -27,7 +30,25 @@
 
 @section('content')
 @php
-    $pageCustomersPayload = $assessments->getCollection()->map(function ($a) {
+    $criteriaPayload = $criteria->map(fn ($c) => [
+        'code' => $c->code,
+        'name' => $c->name,
+        'type' => $c->type,
+        'weight' => (float) $c->weight,
+    ])->values();
+
+    $pageCustomersPayload = $assessments->getCollection()->map(function ($a) use ($criteria) {
+        $scores = [];
+        $normalized = [];
+        $weighted = [];
+        foreach ($criteria as $criterion) {
+            $code = $criterion->code;
+            $raw = $a->getScoreFor($code) ?? 0;
+            $scores[$code] = floor($raw) == $raw ? (int) $raw : $raw;
+            $normalized[$code] = $a->getNormalizedFor($code);
+            $weighted[$code] = $a->getWeightedFor($code);
+        }
+
         return [
             'id' => $a->customer->id,
             'code' => $a->customer->customer_code,
@@ -39,11 +60,14 @@
             'rank' => $a->rank,
             'preference_score' => (float) $a->preference_score,
             'recommended_top' => $a->recommended_top,
-            'scores' => ['C1' => $a->c1_score, 'C2' => $a->c2_score, 'C3' => $a->c3_score, 'C4' => $a->c4_score, 'C5' => $a->c5_score],
-            'normalized' => ['C1' => (float) $a->r1, 'C2' => (float) $a->r2, 'C3' => (float) $a->r3, 'C4' => (float) $a->r4, 'C5' => (float) $a->r5],
-            'weighted' => ['C1' => (float) $a->w1_r1, 'C2' => (float) $a->w2_r2, 'C3' => (float) $a->w3_r3, 'C4' => (float) $a->w4_r4, 'C5' => (float) $a->w5_r5],
+            'scores' => $scores,
+            'normalized' => $normalized,
+            'weighted' => $weighted,
         ];
     })->values();
+
+    $hasMatrixA = in_array('C1', $activeCodes, true);
+    $hasMatrixB = in_array('C4', $activeCodes, true) && in_array('C5', $activeCodes, true);
 @endphp
 
 <div x-data="spkDashboard()"
@@ -71,10 +95,13 @@
                 <p class="text-[10px] font-semibold uppercase tracking-wider text-muted">Level 0 — Portfolio Macro Verdict</p>
                 <h1 class="text-lg font-bold tracking-tight text-ink">Ikhtisar Kelayakan Kredit Pelanggan B2B</h1>
             </div>
-            <div class="text-xs text-muted flex items-center gap-3">
+            <div class="text-xs text-muted flex flex-wrap items-center gap-3">
                 <span>Sesi AHP Aktif: <strong class="text-ink font-medium">{{ $activeSession->name }}</strong></span>
                 <a href="{{ route('spk.ahp.inspector') }}" class="underline decoration-zinc-300 hover:decoration-zinc-900 text-ink font-medium">
                     Inspeksi Bobot AHP &rarr;
+                </a>
+                <a href="{{ route('spk.master.index') }}" class="underline decoration-zinc-300 hover:decoration-zinc-900 text-ink font-medium">
+                    Master &amp; Konfigurasi &rarr;
                 </a>
             </div>
         </div>
@@ -97,7 +124,7 @@
                class="p-3.5 flex flex-col justify-between hover:bg-emerald-50/40 transition-colors {{ $filters['top'] === 'NET_30' ? 'bg-emerald-50/60 ring-1 ring-inset ring-emerald-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-800">Layak Kredit · Net 30</span>
-                    <span class="text-[10px] font-mono-tabular text-emerald-700">V &ge; 0.80</span>
+                    <span class="text-[10px] font-mono-tabular text-emerald-700">V &ge; {{ number_format($thresholds['net_30'], 2) }}</span>
                 </div>
                 <div class="mt-1.5 flex items-baseline justify-between gap-2">
                     <span class="text-2xl font-semibold font-mono-tabular text-emerald-800">{{ number_format($macro['net_30'], 0, ',', '.') }}</span>
@@ -112,7 +139,7 @@
                class="p-3.5 flex flex-col justify-between hover:bg-amber-50/40 transition-colors {{ $filters['top'] === 'NET_14' ? 'bg-amber-50/60 ring-1 ring-inset ring-amber-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-800">Bersyarat · Net 14</span>
-                    <span class="text-[10px] font-mono-tabular text-amber-700">0.60–0.79</span>
+                    <span class="text-[10px] font-mono-tabular text-amber-700">{{ number_format($thresholds['net_14'], 2) }}–{{ number_format(max(0, $thresholds['net_30'] - 0.01), 2) }}</span>
                 </div>
                 <div class="mt-1.5 flex items-baseline justify-between gap-2">
                     <span class="text-2xl font-semibold font-mono-tabular text-amber-800">{{ number_format($macro['net_14'], 0, ',', '.') }}</span>
@@ -127,7 +154,7 @@
                class="p-3.5 flex flex-col justify-between hover:bg-rose-50/40 transition-colors {{ $filters['top'] === 'CBD' ? 'bg-rose-50/60 ring-1 ring-inset ring-rose-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-rose-800">Wajib Tunai · CBD</span>
-                    <span class="text-[10px] font-mono-tabular text-rose-700">V &lt; 0.60</span>
+                    <span class="text-[10px] font-mono-tabular text-rose-700">V &lt; {{ number_format($thresholds['net_14'], 2) }}</span>
                 </div>
                 <div class="mt-1.5 flex items-baseline justify-between gap-2">
                     <span class="text-2xl font-semibold font-mono-tabular text-rose-800">{{ number_format($macro['cbd'], 0, ',', '.') }}</span>
@@ -157,109 +184,56 @@
 
         {{-- Interactive Cross-Tabulation Drilldown Matrices --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {{-- Matrix A: C1 Business Entity x Recommended ToP --}}
-            <div class="lg:col-span-7 bg-surface border border-hairline rounded-md overflow-hidden">
-                <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between bg-subtle/40">
-                    <div>
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Drilldown Kohort A</span>
-                        <h2 class="text-xs font-semibold text-ink">Bentuk Badan Usaha (C1) &times; Rekomendasi Term of Payment</h2>
-                    </div>
-                    <span class="text-[11px] text-muted">Klik sel angka untuk menyaring tabel</span>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-xs border-collapse">
-                        <thead>
-                            <tr class="border-b border-hairline bg-canvas text-[10px] uppercase tracking-wider text-muted">
-                                <th class="text-left font-semibold px-3.5 py-2">Entitas (Skor C1)</th>
-                                <th class="text-right font-semibold px-3 py-2 text-emerald-800">Net 30</th>
-                                <th class="text-right font-semibold px-3 py-2 text-amber-800">Net 14</th>
-                                <th class="text-right font-semibold px-3 py-2 text-rose-800">CBD</th>
-                                <th class="text-right font-semibold px-3.5 py-2">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-hairline">
-                            @foreach ($matrices['entity_vs_top'] as $c1Score => $row)
-                                <tr class="hover:bg-zinc-50/70">
-                                    <td class="px-3.5 py-2 font-medium text-ink">
-                                        <a href="{{ route('spk.dashboard', ['c1' => $c1Score]) }}" class="hover:underline flex items-center gap-2">
-                                            <span class="font-mono-tabular text-[11px] px-1.5 py-0.5 bg-subtle border border-hairline rounded-xs text-muted">{{ $c1Score }}</span>
-                                            <span>{{ $row['label'] }}</span>
-                                        </a>
-                                    </td>
-                                    @foreach (['NET_30' => 'emerald', 'NET_14' => 'amber', 'CBD' => 'rose'] as $topKey => $tone)
-                                        @php
-                                            $cnt = $row[$topKey];
-                                            $isActiveCell = (string) $filters['c1'] === (string) $c1Score && $filters['top'] === $topKey;
-                                            $cellBg = $cnt > 0
-                                                ? ($tone === 'emerald' ? 'bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100/80' : ($tone === 'amber' ? 'bg-amber-50/70 text-amber-900 hover:bg-amber-100/80' : 'bg-rose-50/60 text-rose-900 hover:bg-rose-100/70'))
-                                                : 'text-zinc-300';
-                                        @endphp
-                                        <td class="p-0 text-right border-l border-hairline">
-                                            @if ($cnt > 0)
-                                                <a href="{{ route('spk.dashboard', ['c1' => $c1Score, 'top' => $topKey]) }}"
-                                                   class="block px-3 py-2 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
-                                                    {{ number_format($cnt, 0, ',', '.') }}
-                                                </a>
-                                            @else
-                                                <span class="block px-3 py-2 font-mono-tabular {{ $cellBg }}">0</span>
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                    <td class="px-3.5 py-2 text-right font-mono-tabular font-semibold text-ink border-l border-hairline bg-canvas/50">
-                                        {{ number_format($row['total'], 0, ',', '.') }}
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {{-- Matrix B: C4 Customer Type x C5 Fraud Anomaly Risk --}}
-            <div class="lg:col-span-5 bg-surface border border-hairline rounded-md overflow-hidden flex flex-col justify-between">
-                <div>
+            @if ($hasMatrixA)
+                {{-- Matrix A: C1 Business Entity x Recommended ToP --}}
+                <div class="{{ $hasMatrixB ? 'lg:col-span-7' : 'lg:col-span-12' }} bg-surface border border-hairline rounded-md overflow-hidden">
                     <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between bg-subtle/40">
                         <div>
-                            <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Drilldown Kohort B</span>
-                            <h2 class="text-xs font-semibold text-ink">Tipe Pelanggan (C4) &times; Risiko Anomali (C5)</h2>
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Drilldown Kohort A</span>
+                            <h2 class="text-xs font-semibold text-ink">Bentuk Badan Usaha (C1) &times; Rekomendasi Term of Payment</h2>
                         </div>
-                        <span class="text-[11px] font-mono-tabular text-muted">Cost Attribute</span>
+                        <span class="text-[11px] text-muted">Klik sel angka untuk menyaring tabel</span>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-xs border-collapse">
                             <thead>
                                 <tr class="border-b border-hairline bg-canvas text-[10px] uppercase tracking-wider text-muted">
-                                    <th class="text-left font-semibold px-3.5 py-2">Tipe (C4)</th>
-                                    <th class="text-right font-semibold px-3 py-2 text-emerald-800">Rendah (1)</th>
-                                    <th class="text-right font-semibold px-3 py-2 text-amber-800">Sedang (3)</th>
-                                    <th class="text-right font-semibold px-3 py-2 text-rose-800">Tinggi (5)</th>
+                                    <th class="text-left font-semibold px-3.5 py-2">Entitas (Skor C1)</th>
+                                    <th class="text-right font-semibold px-3 py-2 text-emerald-800">Net 30</th>
+                                    <th class="text-right font-semibold px-3 py-2 text-amber-800">Net 14</th>
+                                    <th class="text-right font-semibold px-3 py-2 text-rose-800">CBD</th>
                                     <th class="text-right font-semibold px-3.5 py-2">Total</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-hairline">
-                                @foreach ($matrices['type_vs_fraud'] as $c4Score => $row)
+                                @foreach ($matrices['entity_vs_top'] as $c1Score => $row)
                                     <tr class="hover:bg-zinc-50/70">
-                                        <td class="px-3.5 py-2.5 font-medium text-ink">
-                                            <a href="{{ route('spk.dashboard', ['c4' => $c4Score]) }}" class="hover:underline">
-                                                {{ $row['label'] }}
+                                        <td class="px-3.5 py-2 font-medium text-ink">
+                                            <a href="{{ route('spk.dashboard', ['c1' => $c1Score]) }}" class="hover:underline flex items-center gap-2">
+                                                <span class="font-mono-tabular text-[11px] px-1.5 py-0.5 bg-subtle border border-hairline rounded-xs text-muted">{{ $c1Score }}</span>
+                                                <span>{{ $row['label'] }}</span>
                                             </a>
                                         </td>
-                                        @foreach ([1 => 'emerald', 3 => 'amber', 5 => 'rose'] as $c5Score => $tone)
+                                        @foreach (['NET_30' => 'emerald', 'NET_14' => 'amber', 'CBD' => 'rose'] as $topKey => $tone)
                                             @php
-                                                $cnt = $row[$c5Score];
-                                                $isActiveCell = (string) $filters['c4'] === (string) $c4Score && (string) $filters['c5'] === (string) $c5Score;
+                                                $cnt = $row[$topKey];
+                                                $isActiveCell = (string) $filters['c1'] === (string) $c1Score && $filters['top'] === $topKey;
                                                 $cellBg = $cnt > 0
                                                     ? ($tone === 'emerald' ? 'bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100/80' : ($tone === 'amber' ? 'bg-amber-50/70 text-amber-900 hover:bg-amber-100/80' : 'bg-rose-50/60 text-rose-900 hover:bg-rose-100/70'))
                                                     : 'text-zinc-300';
                                             @endphp
                                             <td class="p-0 text-right border-l border-hairline">
-                                                <a href="{{ route('spk.dashboard', ['c4' => $c4Score, 'c5' => $c5Score]) }}"
-                                                   class="block px-3 py-2.5 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
-                                                    {{ number_format($cnt, 0, ',', '.') }}
-                                                </a>
+                                                @if ($cnt > 0)
+                                                    <a href="{{ route('spk.dashboard', ['c1' => $c1Score, 'top' => $topKey]) }}"
+                                                       class="block px-3 py-2 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
+                                                        {{ number_format($cnt, 0, ',', '.') }}
+                                                    </a>
+                                                @else
+                                                    <span class="block px-3 py-2 font-mono-tabular {{ $cellBg }}">0</span>
+                                                @endif
                                             </td>
                                         @endforeach
-                                        <td class="px-3.5 py-2.5 text-right font-mono-tabular font-semibold text-ink border-l border-hairline bg-canvas/50">
+                                        <td class="px-3.5 py-2 text-right font-mono-tabular font-semibold text-ink border-l border-hairline bg-canvas/50">
                                             {{ number_format($row['total'], 0, ',', '.') }}
                                         </td>
                                     </tr>
@@ -268,14 +242,86 @@
                         </table>
                     </div>
                 </div>
+            @endif
 
-                {{-- AHP Weight Distribution Strip --}}
+            {{-- Matrix B & Active AHP Weights Strip --}}
+            <div class="{{ $hasMatrixA ? 'lg:col-span-5' : 'lg:col-span-12' }} bg-surface border border-hairline rounded-md overflow-hidden flex flex-col justify-between">
+                @if ($hasMatrixB)
+                    <div>
+                        <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between bg-subtle/40">
+                            <div>
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Drilldown Kohort B</span>
+                                <h2 class="text-xs font-semibold text-ink">Tipe Pelanggan (C4) &times; Risiko Anomali (C5)</h2>
+                            </div>
+                            <span class="text-[11px] font-mono-tabular text-muted">Cost Attribute</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs border-collapse">
+                                <thead>
+                                    <tr class="border-b border-hairline bg-canvas text-[10px] uppercase tracking-wider text-muted">
+                                        <th class="text-left font-semibold px-3.5 py-2">Tipe (C4)</th>
+                                        <th class="text-right font-semibold px-3 py-2 text-emerald-800">Rendah (1)</th>
+                                        <th class="text-right font-semibold px-3 py-2 text-amber-800">Sedang (3)</th>
+                                        <th class="text-right font-semibold px-3 py-2 text-rose-800">Tinggi (5)</th>
+                                        <th class="text-right font-semibold px-3.5 py-2">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-hairline">
+                                    @foreach ($matrices['type_vs_fraud'] as $c4Score => $row)
+                                        <tr class="hover:bg-zinc-50/70">
+                                            <td class="px-3.5 py-2.5 font-medium text-ink">
+                                                <a href="{{ route('spk.dashboard', ['c4' => $c4Score]) }}" class="hover:underline">
+                                                    {{ $row['label'] }}
+                                                </a>
+                                            </td>
+                                            @foreach ([1 => 'emerald', 3 => 'amber', 5 => 'rose'] as $c5Score => $tone)
+                                                @php
+                                                    $cnt = $row[$c5Score];
+                                                    $isActiveCell = (string) $filters['c4'] === (string) $c4Score && (string) $filters['c5'] === (string) $c5Score;
+                                                    $cellBg = $cnt > 0
+                                                        ? ($tone === 'emerald' ? 'bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100/80' : ($tone === 'amber' ? 'bg-amber-50/70 text-amber-900 hover:bg-amber-100/80' : 'bg-rose-50/60 text-rose-900 hover:bg-rose-100/70'))
+                                                        : 'text-zinc-300';
+                                                @endphp
+                                                <td class="p-0 text-right border-l border-hairline">
+                                                    <a href="{{ route('spk.dashboard', ['c4' => $c4Score, 'c5' => $c5Score]) }}"
+                                                       class="block px-3 py-2.5 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
+                                                        {{ number_format($cnt, 0, ',', '.') }}
+                                                    </a>
+                                                </td>
+                                            @endforeach
+                                            <td class="px-3.5 py-2.5 text-right font-mono-tabular font-semibold text-ink border-l border-hairline bg-canvas/50">
+                                                {{ number_format($row['total'], 0, ',', '.') }}
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @else
+                    <div class="p-4 text-xs text-muted bg-canvas/40">
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Mode Kriteria Kustom ({{ $criteria->count() }} Kriteria Aktif)</div>
+                        <p>Kohort silang C4 &times; C5 disembunyikan sementara karena kriteria C4 atau C5 tidak sedang aktif. Anda dapat melihat seluruh skor kriteria aktif langsung pada tabel Level 1 di bawah.</p>
+                    </div>
+                @endif
+
+                {{-- Dynamic AHP Weight Distribution Strip --}}
                 <div class="px-3.5 py-2.5 border-t border-hairline bg-canvas/70">
-                    <div class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5">Bobot Prioritas AHP Aktif (Total = 1.0000)</div>
-                    <div class="grid grid-cols-5 gap-1.5 text-[11px] font-mono-tabular">
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5">
+                        Bobot Prioritas AHP Aktif ({{ $criteria->count() }} Kriteria &bull; Total = 1.0000)
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5 text-[11px] font-mono-tabular">
                         @foreach ($criteria as $criterion)
-                            <div class="px-2 py-1 bg-surface border border-hairline rounded-xs">
-                                <div class="text-[10px] text-muted">{{ $criterion->code }} ({{ $criterion->type === 'cost' ? 'Cost' : 'Ben' }})</div>
+                            @php
+                                $typeShort = match ($criterion->type) {
+                                    'cost' => 'Cost',
+                                    'target' => 'Tgt',
+                                    'threshold' => 'Thr',
+                                    default => 'Ben',
+                                };
+                            @endphp
+                            <div class="px-2 py-1 bg-surface border border-hairline rounded-xs" title="{{ $criterion->name }} ({{ $criterion->type }})">
+                                <div class="text-[10px] text-muted truncate">{{ $criterion->code }} ({{ $typeShort }})</div>
                                 <div class="font-semibold text-ink">{{ number_format($criterion->weight * 100, 1) }}%</div>
                             </div>
                         @endforeach
@@ -296,7 +342,7 @@
                 @else
                     @foreach ($activeFilterBreadcrumbs as $crumb)
                         <a href="{{ $crumb['remove_url'] }}"
-                           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-[#eef7ef] text-emerald-950 border border-emerald-300 hover:bg-[#dff0e1] transition-colors font-medium">
+                           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-zinc-900 text-white hover:bg-zinc-700 transition-colors">
                             <span>{{ $crumb['label'] }}</span>
                             <span class="font-mono-tabular text-[10px] opacity-80">&times;</span>
                         </a>
@@ -313,7 +359,7 @@
                         x-show="compareList.length >= 2"
                         x-cloak
                         x-on:click="compareModalOpen = true"
-                        class="px-2.5 py-1 rounded-xs bg-[#eef7ef] text-emerald-950 border border-emerald-300 text-xs font-semibold hover:bg-[#dff0e1] transition-colors cursor-pointer">
+                        class="px-2.5 py-1 rounded-xs bg-zinc-950 text-white text-xs font-medium hover:bg-zinc-800 transition-colors cursor-pointer">
                     Bandingkan (<span class="font-mono-tabular" x-text="compareList.length"></span>)
                 </button>
 
@@ -359,25 +405,31 @@
                 <option value="CBD" @selected($filters['top'] === 'CBD')>CBD (Tunai)</option>
             </select>
 
-            <select name="c1" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
-                <option value="">C1: Badan Usaha</option>
-                @foreach ($entityLabels as $score => $label)
-                    <option value="{{ $score }}" @selected((string) $filters['c1'] === (string) $score)>{{ $score }}: {{ $label }}</option>
-                @endforeach
-            </select>
+            @if ($hasMatrixA)
+                <select name="c1" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
+                    <option value="">C1: Badan Usaha</option>
+                    @foreach ($entityLabels as $score => $label)
+                        <option value="{{ $score }}" @selected((string) $filters['c1'] === (string) $score)>{{ $score }}: {{ $label }}</option>
+                    @endforeach
+                </select>
+            @endif
 
-            <select name="c4" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
-                <option value="">C4: Tipe</option>
-                <option value="5" @selected((string) $filters['c4'] === '5')>5: Reseller</option>
-                <option value="3" @selected((string) $filters['c4'] === '3')>3: Enduser/Lainnya</option>
-            </select>
+            @if (in_array('C4', $activeCodes, true))
+                <select name="c4" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
+                    <option value="">C4: Tipe</option>
+                    <option value="5" @selected((string) $filters['c4'] === '5')>5: Reseller</option>
+                    <option value="3" @selected((string) $filters['c4'] === '3')>3: Enduser/Lainnya</option>
+                </select>
+            @endif
 
-            <select name="c5" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
-                <option value="">C5: Risiko Anomali</option>
-                @foreach ($fraudLabels as $score => $label)
-                    <option value="{{ $score }}" @selected((string) $filters['c5'] === (string) $score)>{{ $label }}</option>
-                @endforeach
-            </select>
+            @if (in_array('C5', $activeCodes, true))
+                <select name="c5" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
+                    <option value="">C5: Risiko Anomali</option>
+                    @foreach ($fraudLabels as $score => $label)
+                        <option value="{{ $score }}" @selected((string) $filters['c5'] === (string) $score)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            @endif
 
             <select name="policy_gap" class="py-1.5 px-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
                 <option value="">Semua Status Audit</option>
@@ -391,7 +443,7 @@
                 <option value="100" @selected((int) $filters['per_page'] === 100)>100 / hal</option>
             </select>
 
-            <button type="submit" class="px-3 py-1.5 bg-[#eef7ef] text-emerald-950 border border-emerald-300 rounded-sm text-xs font-semibold hover:bg-[#dff0e1] transition-colors cursor-pointer">
+            <button type="submit" class="px-3 py-1.5 bg-zinc-950 text-white rounded-sm text-xs font-medium hover:bg-zinc-800 transition-colors cursor-pointer">
                 Terapkan
             </button>
         </form>
@@ -415,7 +467,7 @@
                         <th class="px-3 py-2.5 text-left">Term Saat Ini</th>
                         @foreach ($criteria as $criterion)
                             @php $cKey = strtolower($criterion->code); @endphp
-                            <th class="px-2.5 py-2.5 text-right whitespace-nowrap">
+                            <th class="px-2.5 py-2.5 text-right whitespace-nowrap" title="{{ $criterion->name }} ({{ $criterion->type }})">
                                 <a href="{{ request()->fullUrlWithQuery(['sort' => $cKey, 'dir' => ($sortKey === $cKey && $sortDir === 'desc') ? 'asc' : 'desc']) }}" class="hover:text-ink">
                                     {{ $criterion->code }} <span class="font-mono-tabular opacity-70">{{ number_format($criterion->weight * 100, 1) }}%</span>
                                 </a>
@@ -477,11 +529,17 @@
                                 @endif
                             </td>
 
-                            @foreach (['C1' => ['c1_score', 'r1', 'w1_r1'], 'C2' => ['c2_score', 'r2', 'w2_r2'], 'C3' => ['c3_score', 'r3', 'w3_r3'], 'C4' => ['c4_score', 'r4', 'w4_r4'], 'C5' => ['c5_score', 'r5', 'w5_r5']] as $code => [$rawCol, $normCol, $weightCol])
-                                <td class="px-2.5 py-2 text-right font-mono-tabular whitespace-nowrap {{ $code === 'C5' && $assessment->$rawCol === 5 ? 'text-rose-700 font-semibold' : 'text-ink' }}">
-                                    <span x-show="matrixMode === 'raw'">{{ $assessment->$rawCol }}</span>
-                                    <span x-show="matrixMode === 'normalized'" x-cloak>{{ number_format($assessment->$normCol, 4) }}</span>
-                                    <span x-show="matrixMode === 'weighted'" x-cloak>{{ number_format($assessment->$weightCol, 4) }}</span>
+                            @foreach ($criteria as $criterion)
+                                @php
+                                    $rawScore = $assessment->getScoreFor($criterion->code) ?? 0.0;
+                                    $normVal = $assessment->getNormalizedFor($criterion->code);
+                                    $weightedVal = $assessment->getWeightedFor($criterion->code);
+                                    $rawDisplay = floor($rawScore) == $rawScore ? (int) $rawScore : number_format($rawScore, 2);
+                                @endphp
+                                <td class="px-2.5 py-2 text-right font-mono-tabular whitespace-nowrap {{ $criterion->type === 'cost' && $rawScore >= 5 ? 'text-rose-700 font-semibold' : 'text-ink' }}">
+                                    <span x-show="matrixMode === 'raw'">{{ $rawDisplay }}</span>
+                                    <span x-show="matrixMode === 'normalized'" x-cloak>{{ number_format($normVal, 4) }}</span>
+                                    <span x-show="matrixMode === 'weighted'" x-cloak>{{ number_format($weightedVal, 4) }}</span>
                                 </td>
                             @endforeach
 
@@ -507,7 +565,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="12" class="px-4 py-10 text-center text-xs text-muted">
+                            <td colspan="{{ 7 + $criteria->count() }}" class="px-4 py-10 text-center text-xs text-muted">
                                 Tidak ada pelanggan yang cocok dengan kriteria filter drilldown saat ini.
                                 <a href="{{ route('spk.dashboard') }}" class="underline text-ink ml-1">Reset semua filter</a>
                             </td>
@@ -624,7 +682,7 @@
                                          :title="item.code + ': ' + Number(item.weighted).toFixed(4)"></div>
                                 </template>
                             </div>
-                            <div class="grid grid-cols-5 gap-1.5 text-[10px] font-mono-tabular">
+                            <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-[10px] font-mono-tabular">
                                 <template x-for="(item, idx) in dossierData.criteria_details" :key="item.code + '-legend'">
                                     <div class="flex items-center gap-1.5">
                                         <span class="inline-block w-2 h-2 shrink-0 rounded-xs" :class="segmentColor(idx)"></span>
@@ -720,6 +778,16 @@
                                                     r = min(X) / x<sub>ij</sub> = <span x-text="detail.saw_trace.extremum_value"></span> / <span x-text="detail.score"></span> = <strong x-text="Number(detail.normalized).toFixed(6)"></strong>
                                                 </div>
                                             </template>
+                                            <template x-if="detail.type === 'target'">
+                                                <div class="text-ink">
+                                                    r = 1 &minus; |x<sub>ij</sub> &minus; T| / max|X &minus; T| (T = <span x-text="detail.saw_trace.target_value ?? detail.target_value"></span>, dev<sub>max</sub> = <span x-text="detail.saw_trace.max_deviation ?? 0"></span>) = <strong x-text="Number(detail.normalized).toFixed(6)"></strong>
+                                                </div>
+                                            </template>
+                                            <template x-if="detail.type === 'threshold'">
+                                                <div class="text-ink">
+                                                    r = (x<sub>ij</sub> = <span x-text="detail.score"></span> &ge; T = <span x-text="detail.saw_trace.target_value ?? detail.target_value"></span>) ? 1 : 0 = <strong x-text="Number(detail.normalized).toFixed(6)"></strong>
+                                                </div>
+                                            </template>
                                             <div class="text-ink">
                                                 Kontribusi = w<sub>j</sub> &times; r = <span x-text="Number(detail.weight).toFixed(6)"></span> &times; <span x-text="Number(detail.normalized).toFixed(6)"></span> = <strong x-text="Number(detail.weighted).toFixed(6)"></strong>
                                             </div>
@@ -729,8 +797,8 @@
                                         <div class="space-y-1.5">
                                             <div class="text-[10px] uppercase tracking-wider text-muted font-semibold">Inspeksi Kolom CSV Asli</div>
 
-                                            {{-- C1 Raw --}}
-                                            <template x-if="detail.code === 'C1'">
+                                            {{-- Builtin C1 --}}
+                                            <template x-if="detail.rule_type === 'builtin_c1'">
                                                 <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline font-mono-tabular text-[11px]">
                                                     <div class="px-2.5 py-1.5 flex justify-between gap-2"><span class="text-muted">businessEntity</span><span class="text-ink" x-text="detail.rule_trace.raw_inputs?.businessEntity || 'null'"></span></div>
                                                     <div class="px-2.5 py-1.5 flex justify-between gap-2"><span class="text-muted">businessEntityName</span><span class="text-ink text-right" x-text="detail.rule_trace.raw_inputs?.businessEntityName || 'null'"></span></div>
@@ -738,8 +806,8 @@
                                                 </div>
                                             </template>
 
-                                            {{-- C2 Raw --}}
-                                            <template x-if="detail.code === 'C2'">
+                                            {{-- Builtin C2 --}}
+                                            <template x-if="detail.rule_type === 'builtin_c2'">
                                                 <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline font-mono-tabular text-[11px]">
                                                     <template x-for="(docInfo, docKey) in detail.rule_trace.documents" :key="docKey">
                                                         <div class="px-2.5 py-1.5 flex items-center justify-between gap-2">
@@ -755,8 +823,8 @@
                                                 </div>
                                             </template>
 
-                                            {{-- C3 Raw --}}
-                                            <template x-if="detail.code === 'C3'">
+                                            {{-- Builtin C3 --}}
+                                            <template x-if="detail.rule_type === 'builtin_c3'">
                                                 <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline font-mono-tabular text-[11px]">
                                                     <template x-for="(attrInfo, attrKey) in detail.rule_trace.attributes" :key="attrKey">
                                                         <div class="px-2.5 py-1.5 flex items-center justify-between gap-2">
@@ -772,16 +840,16 @@
                                                 </div>
                                             </template>
 
-                                            {{-- C4 Raw --}}
-                                            <template x-if="detail.code === 'C4'">
+                                            {{-- Builtin C4 --}}
+                                            <template x-if="detail.rule_type === 'builtin_c4'">
                                                 <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline font-mono-tabular text-[11px]">
                                                     <div class="px-2.5 py-1.5 flex justify-between gap-2"><span class="text-muted">customerType</span><span class="text-ink" x-text="detail.rule_trace.raw_inputs?.customerType || 'null'"></span></div>
                                                     <div class="px-2.5 py-1.5 flex justify-between gap-2"><span class="text-muted">TYPE</span><span class="text-ink" x-text="detail.rule_trace.raw_inputs?.TYPE || 'null'"></span></div>
                                                 </div>
                                             </template>
 
-                                            {{-- C5 Raw --}}
-                                            <template x-if="detail.code === 'C5'">
+                                            {{-- Builtin C5 --}}
+                                            <template x-if="detail.rule_type === 'builtin_c5'">
                                                 <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline text-[11px]">
                                                     <div class="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                                         <div>
@@ -800,6 +868,25 @@
                                                         <span class="text-muted">Telp: <strong class="text-ink" x-text="detail.rule_trace.raw_inputs?.deliveryPhone || 'kosong'"></strong></span>
                                                         <span class="text-muted">Email: <strong class="text-ink" x-text="detail.rule_trace.raw_inputs?.email || 'kosong'"></strong></span>
                                                     </div>
+                                                </div>
+                                            </template>
+
+                                            {{-- Custom Criterion Trace (presence_count / keyword_map / numeric_range) --}}
+                                            <template x-if="!String(detail.rule_type || '').startsWith('builtin_')">
+                                                <div class="border border-hairline bg-surface rounded-xs divide-y divide-hairline font-mono-tabular text-[11px]">
+                                                    <template x-for="(fieldVal, fieldKey) in (detail.rule_trace.raw_inputs || {})" :key="fieldKey">
+                                                        <div class="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                                                            <span class="text-muted" x-text="fieldKey"></span>
+                                                            <div class="flex items-center gap-2 min-w-0 max-w-[72%]">
+                                                                <span class="truncate text-ink" x-text="fieldVal || 'kosong'"></span>
+                                                                <template x-if="detail.rule_trace.fields && detail.rule_trace.fields[fieldKey]">
+                                                                    <span class="px-1.5 py-0.5 text-[9px] rounded-xs shrink-0"
+                                                                          :class="detail.rule_trace.fields[fieldKey].is_valid ? 'status-net30' : 'status-cbd'"
+                                                                          x-text="detail.rule_trace.fields[fieldKey].is_valid ? 'VALID' : 'KOSONG'"></span>
+                                                                </template>
+                                                            </div>
+                                                        </div>
+                                                    </template>
                                                 </div>
                                             </template>
                                         </div>
@@ -856,13 +943,13 @@
                                 <td class="py-2 px-3 text-right font-semibold text-ink" x-text="Number(cust.preference_score).toFixed(4)"></td>
                             </template>
                         </tr>
-                        <template x-for="code in ['C1', 'C2', 'C3', 'C4', 'C5']" :key="'cmp-c-' + code">
+                        <template x-for="crit in criteriaMeta" :key="'cmp-c-' + crit.code">
                             <tr>
-                                <td class="py-2 pr-3 font-sans text-muted" x-text="code + ' (Skor / Terbobot)'"></td>
-                                <template x-for="cust in comparedCustomers()" :key="'cmp-' + code + '-' + cust.id">
+                                <td class="py-2 pr-3 font-sans text-muted" x-text="crit.code + ' — ' + crit.name + ' (Skor / Terbobot)'"></td>
+                                <template x-for="cust in comparedCustomers()" :key="'cmp-' + crit.code + '-' + cust.id">
                                     <td class="py-2 px-3 text-right">
-                                        <span class="font-semibold text-ink" x-text="cust.scores[code]"></span>
-                                        <span class="text-muted text-[11px]" x-text="' (' + Number(cust.weighted[code]).toFixed(4) + ')'"></span>
+                                        <span class="font-semibold text-ink" x-text="cust.scores[crit.code] ?? '-'"></span>
+                                        <span class="text-muted text-[11px]" x-text="' (' + Number(cust.weighted[crit.code] ?? 0).toFixed(4) + ')'"></span>
                                     </td>
                                 </template>
                             </tr>
@@ -891,7 +978,7 @@
                     <input type="file"
                            name="csv_file"
                            accept=".csv,text/csv"
-                           class="w-full p-2 border border-hairline rounded-sm bg-canvas text-xs file:mr-3 file:py-1 file:px-2.5 file:border file:border-emerald-300 file:bg-[#eef7ef] file:text-emerald-950 file:font-medium file:rounded-xs file:text-xs">
+                           class="w-full p-2 border border-hairline rounded-sm bg-canvas text-xs file:mr-3 file:py-1 file:px-2.5 file:border-0 file:bg-zinc-900 file:text-white file:rounded-xs file:text-xs">
                     <p class="mt-1.5 text-[11px] text-muted">
                         Kosongkan pilihan file jika ingin melakukan sinkronisasi ulang dari dataset bawaan <span class="font-mono-tabular">Asets/Customer (3).csv</span>.
                     </p>
@@ -926,7 +1013,7 @@
 
                 <div class="flex items-center justify-end gap-2 pt-2 border-t border-hairline">
                     <button type="button" x-on:click="csvModalOpen = false" class="px-3 py-1.5 border border-hairline rounded-sm text-muted hover:text-ink cursor-pointer">Batal</button>
-                    <button type="submit" class="px-3 py-1.5 bg-[#eef7ef] text-emerald-950 border border-emerald-300 rounded-sm font-semibold hover:bg-[#dff0e1] cursor-pointer">Jalankan Impor &amp; Evaluasi</button>
+                    <button type="submit" class="px-3 py-1.5 bg-zinc-950 text-white rounded-sm font-medium hover:bg-zinc-800 cursor-pointer">Jalankan Impor &amp; Evaluasi</button>
                 </div>
             </form>
         </div>
@@ -935,10 +1022,12 @@
 
 <script>
     window.__SPK_PAGE_CUSTOMERS__ = @js($pageCustomersPayload);
+    window.__SPK_CRITERIA__ = @js($criteriaPayload);
 
     function spkDashboard() {
         return {
             matrixMode: 'raw',
+            criteriaMeta: window.__SPK_CRITERIA__ || [],
             pageCustomers: window.__SPK_PAGE_CUSTOMERS__ || [],
             dossierOpen: false,
             dossierLoading: false,
@@ -1041,7 +1130,7 @@
             },
 
             segmentColor(idx) {
-                return ['bg-emerald-700', 'bg-emerald-500', 'bg-[#93d09f]', 'bg-[#b7e4bd]', 'bg-amber-500'][idx % 5];
+                return ['bg-zinc-950', 'bg-zinc-700', 'bg-zinc-500', 'bg-zinc-400', 'bg-emerald-700', 'bg-amber-600', 'bg-sky-700'][idx % 7];
             }
         };
     }

@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Spk\AhpInspectorController;
 use App\Http\Controllers\Spk\SpkDashboardController;
+use App\Http\Controllers\Spk\SpkMasterController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -25,4 +26,20 @@ Route::middleware('auth')->group(function () {
     Route::post('/ahp-inspector/preview', [AhpInspectorController::class, 'preview'])->name('spk.ahp.preview');
     Route::post('/ahp-inspector/apply', [AhpInspectorController::class, 'apply'])->name('spk.ahp.apply');
     Route::post('/ahp-inspector/reset', [AhpInspectorController::class, 'reset'])->name('spk.ahp.reset');
+
+    Route::prefix('master')->name('spk.master.')->group(function () {
+        Route::get('/', [SpkMasterController::class, 'index'])->name('index');
+        Route::post('/criteria', [SpkMasterController::class, 'storeCriterion'])->name('criteria.store');
+        Route::put('/criteria/{criterion}', [SpkMasterController::class, 'updateCriterion'])->name('criteria.update');
+        Route::patch('/criteria/{criterion}/toggle', [SpkMasterController::class, 'toggleCriterion'])->name('criteria.toggle');
+        Route::delete('/criteria/{criterion}', [SpkMasterController::class, 'destroyCriterion'])->name('criteria.destroy');
+        Route::post('/criteria/preview-rule', [SpkMasterController::class, 'previewRule'])->name('criteria.preview');
+
+        Route::post('/thresholds', [SpkMasterController::class, 'updateThresholds'])->name('thresholds.update');
+        Route::post('/thresholds/reset', [SpkMasterController::class, 'resetThresholds'])->name('thresholds.reset');
+
+        Route::post('/customers', [SpkMasterController::class, 'storeCustomer'])->name('customers.store');
+        Route::put('/customers/{customer}', [SpkMasterController::class, 'updateCustomer'])->name('customers.update');
+        Route::delete('/customers/{customer}', [SpkMasterController::class, 'destroyCustomer'])->name('customers.destroy');
+    });
 });

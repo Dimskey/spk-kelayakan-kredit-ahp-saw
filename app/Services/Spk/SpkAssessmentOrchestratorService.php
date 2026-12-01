@@ -7,32 +7,52 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\SpkSetting;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
 
 class SpkAssessmentOrchestratorService
 {
+    public const MIN_CRITERIA = 2;
+
+    public const MAX_CRITERIA = 10;
+
     public function __construct(
         private readonly CriteriaScoringRuleEngine $ruleEngine,
         private readonly AhpCalculatorService $ahpCalculator,
         private readonly SawCalculatorService $sawCalculator
     ) {}
 
-    public function recalculateForActiveSession(array $thresholds = SawCalculatorService::DEFAULT_THRESHOLDS): array
+    public function recalculateForActiveSession(?array $thresholds = null): array
     {
+        $resolvedThresholds = $thresholds ?? SpkSetting::getTopThresholds();
+
         $session = AhpSession::where('is_active', true)->first();
         if (! $session) {
             throw new RuntimeException('Belum ada sesi AHP aktif. Jalankan SpkCriteriaSeeder terlebih dahulu.');
         }
 
-        $criteria = Criterion::orderBy('sort_order')->get();
-        if ($criteria->count() !== 5) {
-            throw new RuntimeException('Jumlah kriteria SPK harus tepat 5 (C1..C5).');
+        $criteria = Criterion::active()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $criteriaCount = $criteria->count();
+        if ($criteriaCount < self::MIN_CRITERIA || $criteriaCount > self::MAX_CRITERIA) {
+            throw new RuntimeException(
+                sprintf('Jumlah kriteria SPK aktif harus antara %d hingga %d (saat ini: %d).', self::MIN_CRITERIA, self::MAX_CRITERIA, $criteriaCount)
+            );
         }
 
         $weights = $criteria->pluck('weight', 'code')->toArray();
         $types = $criteria->pluck('type', 'code')->toArray();
+        $criteriaMeta = [];
+        foreach ($criteria as $criterion) {
+            $criteriaMeta[$criterion->code] = [
+                'target_value' => $criterion->target_value,
+            ];
+        }
 
         $customers = Customer::orderBy('id')->get();
         if ($customers->isEmpty()) {
@@ -43,6 +63,7 @@ class SpkAssessmentOrchestratorService
                 'cbd' => 0,
                 'ahp_session_id' => $session->id,
                 'cr' => $session->cr,
+                'thresholds' => $resolvedThresholds,
             ];
         }
 
@@ -50,7 +71,7 @@ class SpkAssessmentOrchestratorService
         $tracesByCustomerId = [];
 
         foreach ($customers as $customer) {
-            $evaluated = $this->ruleEngine->evaluate($customer);
+            $evaluated = $this->ruleEngine->evaluate($customer, $criteria);
             $tracesByCustomerId[$customer->id] = $evaluated['trace'];
             $items[] = [
                 'customer_id' => $customer->id,
@@ -59,7 +80,7 @@ class SpkAssessmentOrchestratorService
             ];
         }
 
-        $sawOutput = $this->sawCalculator->calculate($items, $weights, $types, $thresholds);
+        $sawOutput = $this->sawCalculator->calculate($items, $weights, $types, $resolvedThresholds, $criteriaMeta);
         $now = now()->toDateTimeString();
         $rowsToUpsert = [];
         $counts = ['NET_30' => 0, 'NET_14' => 0, 'CBD' => 0];
@@ -75,25 +96,32 @@ class SpkAssessmentOrchestratorService
                 'thresholds' => $sawOutput['thresholds'],
             ];
 
+            $scores = $res['scores'];
+            $norm = $res['normalized'];
+            $weighted = $res['weighted'];
+
             $rowsToUpsert[] = [
                 'customer_id' => $customerId,
                 'ahp_session_id' => $session->id,
-                'c1_score' => $res['scores']['C1'],
-                'c2_score' => $res['scores']['C2'],
-                'c3_score' => $res['scores']['C3'],
-                'c4_score' => $res['scores']['C4'],
-                'c5_score' => $res['scores']['C5'],
+                'c1_score' => isset($scores['C1']) ? (int) round((float) $scores['C1']) : null,
+                'c2_score' => isset($scores['C2']) ? (int) round((float) $scores['C2']) : null,
+                'c3_score' => isset($scores['C3']) ? (int) round((float) $scores['C3']) : null,
+                'c4_score' => isset($scores['C4']) ? (int) round((float) $scores['C4']) : null,
+                'c5_score' => isset($scores['C5']) ? (int) round((float) $scores['C5']) : null,
+                'criteria_scores' => json_encode($scores, JSON_UNESCAPED_UNICODE),
                 'evaluation_trace' => json_encode($fullTrace, JSON_UNESCAPED_UNICODE),
-                'r1' => $res['normalized']['C1'],
-                'r2' => $res['normalized']['C2'],
-                'r3' => $res['normalized']['C3'],
-                'r4' => $res['normalized']['C4'],
-                'r5' => $res['normalized']['C5'],
-                'w1_r1' => $res['weighted']['C1'],
-                'w2_r2' => $res['weighted']['C2'],
-                'w3_r3' => $res['weighted']['C3'],
-                'w4_r4' => $res['weighted']['C4'],
-                'w5_r5' => $res['weighted']['C5'],
+                'r1' => $norm['C1'] ?? null,
+                'r2' => $norm['C2'] ?? null,
+                'r3' => $norm['C3'] ?? null,
+                'r4' => $norm['C4'] ?? null,
+                'r5' => $norm['C5'] ?? null,
+                'normalized_scores' => json_encode($norm, JSON_UNESCAPED_UNICODE),
+                'w1_r1' => $weighted['C1'] ?? null,
+                'w2_r2' => $weighted['C2'] ?? null,
+                'w3_r3' => $weighted['C3'] ?? null,
+                'w4_r4' => $weighted['C4'] ?? null,
+                'w5_r5' => $weighted['C5'] ?? null,
+                'weighted_scores' => json_encode($weighted, JSON_UNESCAPED_UNICODE),
                 'preference_score' => $res['preference_score'],
                 'rank' => $res['rank'],
                 'recommended_top' => $res['recommended_top'],
@@ -117,13 +145,14 @@ class SpkAssessmentOrchestratorService
             'cbd' => $counts['CBD'],
             'ahp_session_id' => $session->id,
             'cr' => $session->cr,
+            'thresholds' => $resolvedThresholds,
         ];
     }
 
     public function applyAhpMatrix(
         array $pairwiseMatrix,
         string $sessionName = 'Simulasi Kebijakan Manajemen',
-        array $thresholds = SawCalculatorService::DEFAULT_THRESHOLDS
+        ?array $thresholds = null
     ): array {
         $ahpResult = $this->ahpCalculator->calculate($pairwiseMatrix);
 
@@ -136,12 +165,18 @@ class SpkAssessmentOrchestratorService
             );
         }
 
-        $criteria = Criterion::orderBy('sort_order')->get();
+        $criteria = Criterion::active()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
         if ($criteria->count() !== $ahpResult['matrix_size']) {
-            throw new InvalidArgumentException('Ukuran matriks tidak sesuai dengan jumlah kriteria aktif.');
+            throw new InvalidArgumentException('Ukuran matriks tidak sesuai dengan jumlah kriteria aktif (' . $criteria->count() . ').');
         }
 
         $session = DB::transaction(function () use ($ahpResult, $criteria, $sessionName): AhpSession {
+            Criterion::where('is_active', false)->update(['weight' => 0.0]);
+
             $weightsSnapshot = [];
             foreach ($criteria as $index => $criterion) {
                 $weight = $ahpResult['weights'][$index];
@@ -192,5 +227,57 @@ class SpkAssessmentOrchestratorService
             'session' => $session,
             'saw_summary' => $sawSummary,
         ];
+    }
+
+    /**
+     * Automatically synchronize AHP pairwise matrix & weights when active criteria count/composition changes.
+     */
+    public function syncAhpWithActiveCriteria(string $sessionName = 'Sinkronisasi Perubahan Kriteria'): array
+    {
+        $criteria = Criterion::active()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $n = $criteria->count();
+        if ($n < self::MIN_CRITERIA || $n > self::MAX_CRITERIA) {
+            throw new InvalidArgumentException(
+                sprintf('Jumlah kriteria aktif harus antara %d hingga %d (saat ini: %d).', self::MIN_CRITERIA, self::MAX_CRITERIA, $n)
+            );
+        }
+
+        $previousSession = AhpSession::where('is_active', true)->first();
+        $existingPairs = [];
+
+        if ($previousSession) {
+            $comparisons = AhpComparison::where('ahp_session_id', $previousSession->id)->get();
+            foreach ($comparisons as $comp) {
+                $existingPairs[$comp->criterion_row_id][$comp->criterion_col_id] = (float) $comp->value;
+            }
+        }
+
+        $upperPairs = [];
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                $rowId = $criteria[$i]->id;
+                $colId = $criteria[$j]->id;
+                $upperPairs[$i][$j] = $existingPairs[$rowId][$colId] ?? 1.0;
+            }
+        }
+
+        $matrix = $this->ahpCalculator->buildReciprocalMatrix($n, $upperPairs);
+        $preview = $this->ahpCalculator->calculate($matrix);
+        $fellBackToIdentity = false;
+
+        if (! $preview['is_consistent']) {
+            $matrix = $this->ahpCalculator->buildReciprocalMatrix($n, []);
+            $fellBackToIdentity = true;
+            $sessionName .= ' (Reset Bobot Merata)';
+        }
+
+        $applied = $this->applyAhpMatrix($matrix, $sessionName);
+        $applied['fell_back_to_identity'] = $fellBackToIdentity;
+
+        return $applied;
     }
 }

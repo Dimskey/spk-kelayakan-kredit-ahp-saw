@@ -2,35 +2,78 @@
 
 namespace App\Services\Spk;
 
+use App\Models\Criterion;
 use App\Models\Customer;
+use Illuminate\Support\Str;
 
 class CriteriaScoringRuleEngine
 {
-    public function evaluate(Customer|array $customer): array
+    /**
+     * Evaluate customer data against either the default C1..C5 rules or an explicit flexible list of criteria.
+     *
+     * @param  iterable<int, Criterion|array<string, mixed>>|null  $criteria
+     */
+    public function evaluate(Customer|array $customer, ?iterable $criteria = null): array
     {
         $data = $customer instanceof Customer ? $customer->toArray() : $customer;
 
-        $c1 = $this->evaluateC1($data);
-        $c2 = $this->evaluateC2($data);
-        $c3 = $this->evaluateC3($data);
-        $c4 = $this->evaluateC4($data);
-        $c5 = $this->evaluateC5($data);
+        if ($criteria === null) {
+            $c1 = $this->evaluateC1($data);
+            $c2 = $this->evaluateC2($data);
+            $c3 = $this->evaluateC3($data);
+            $c4 = $this->evaluateC4($data);
+            $c5 = $this->evaluateC5($data);
+
+            return [
+                'scores' => [
+                    'C1' => $c1['score'],
+                    'C2' => $c2['score'],
+                    'C3' => $c3['score'],
+                    'C4' => $c4['score'],
+                    'C5' => $c5['score'],
+                ],
+                'trace' => [
+                    'C1' => $c1,
+                    'C2' => $c2,
+                    'C3' => $c3,
+                    'C4' => $c4,
+                    'C5' => $c5,
+                ],
+            ];
+        }
+
+        $scores = [];
+        $trace = [];
+
+        foreach ($criteria as $criterion) {
+            $def = $criterion instanceof Criterion ? $criterion->toArray() : $criterion;
+            $code = (string) ($def['code'] ?? 'C1');
+            $ruleType = (string) ($def['rule_type'] ?? $this->inferRuleTypeFromCode($code));
+
+            $result = match ($ruleType) {
+                'builtin_c1' => $this->evaluateC1($data),
+                'builtin_c2' => $this->evaluateC2($data),
+                'builtin_c3' => $this->evaluateC3($data),
+                'builtin_c4' => $this->evaluateC4($data),
+                'builtin_c5' => $this->evaluateC5($data),
+                'presence_count' => $this->evaluatePresenceCount($data, $def),
+                'keyword_map' => $this->evaluateKeywordMap($data, $def),
+                'numeric_range' => $this->evaluateNumericRange($data, $def),
+                default => $this->evaluatePresenceCount($data, $def),
+            };
+
+            $result['criterion'] = $code;
+            $result['label'] = (string) ($def['name'] ?? $result['label'] ?? $code);
+            $result['type'] = (string) ($def['type'] ?? $result['type'] ?? 'benefit');
+            $result['rule_type'] = $ruleType;
+
+            $scores[$code] = $result['score'];
+            $trace[$code] = $result;
+        }
 
         return [
-            'scores' => [
-                'C1' => $c1['score'],
-                'C2' => $c2['score'],
-                'C3' => $c3['score'],
-                'C4' => $c4['score'],
-                'C5' => $c5['score'],
-            ],
-            'trace' => [
-                'C1' => $c1,
-                'C2' => $c2,
-                'C3' => $c3,
-                'C4' => $c4,
-                'C5' => $c5,
-            ],
+            'scores' => $scores,
+            'trace' => $trace,
         ];
     }
 
@@ -108,6 +151,199 @@ class CriteriaScoringRuleEngine
         $cleaned = (string) preg_replace('/[\s,\.]*\b\d{5}\s*$/', '', $cleaned);
 
         return (string) preg_replace('/[^a-z0-9]/', '', $cleaned);
+    }
+
+    private function inferRuleTypeFromCode(string $code): string
+    {
+        return match (strtoupper($code)) {
+            'C1' => 'builtin_c1',
+            'C2' => 'builtin_c2',
+            'C3' => 'builtin_c3',
+            'C4' => 'builtin_c4',
+            'C5' => 'builtin_c5',
+            default => 'presence_count',
+        };
+    }
+
+    private function evaluatePresenceCount(array $data, array $def): array
+    {
+        $columns = array_values(array_filter((array) ($def['source_columns'] ?? []), fn ($col) => trim((string) $col) !== ''));
+        $config = is_array($def['rule_config'] ?? null) ? $def['rule_config'] : [];
+        $scoreMap = is_array($config['score_map'] ?? null) ? $config['score_map'] : [];
+
+        $validCount = 0;
+        $fields = [];
+        $rawInputs = [];
+
+        foreach ($columns as $col) {
+            $colName = trim((string) $col);
+            $rawVal = $this->extractColumnValue($data, $colName);
+            $isValid = $this->validateValueForColumn($colName, $rawVal);
+            if ($isValid) {
+                $validCount++;
+            }
+
+            $fields[$colName] = [
+                'raw' => $rawVal,
+                'is_valid' => $isValid,
+            ];
+            $rawInputs[$colName] = $rawVal;
+        }
+
+        if (array_key_exists((string) $validCount, $scoreMap) || array_key_exists($validCount, $scoreMap)) {
+            $score = (float) ($scoreMap[$validCount] ?? $scoreMap[(string) $validCount]);
+        } else {
+            $colCount = count($columns);
+            if ($colCount <= 0) {
+                $score = 1;
+            } elseif ($validCount === 0) {
+                $score = 1;
+            } elseif ($validCount >= $colCount) {
+                $score = 5;
+            } else {
+                $score = (int) min(5, max(2, 1 + (int) round(($validCount / $colCount) * 4)));
+            }
+        }
+
+        return [
+            'criterion' => $def['code'] ?? 'CUSTOM',
+            'label' => $def['name'] ?? 'Kelengkapan Kolom',
+            'type' => $def['type'] ?? 'benefit',
+            'score' => is_float($score) && floor($score) == $score ? (int) $score : $score,
+            'valid_count' => $validCount,
+            'total_columns' => count($columns),
+            'rule_matched' => sprintf('Terdeteksi %d dari %d kolom valid (%s)', $validCount, count($columns), implode(', ', $columns)),
+            'fields' => $fields,
+            'raw_inputs' => $rawInputs,
+        ];
+    }
+
+    private function evaluateKeywordMap(array $data, array $def): array
+    {
+        $columns = array_values(array_filter((array) ($def['source_columns'] ?? []), fn ($col) => trim((string) $col) !== ''));
+        $config = is_array($def['rule_config'] ?? null) ? $def['rule_config'] : [];
+        $mappings = is_array($config['mappings'] ?? null) ? $config['mappings'] : [];
+        $matchMode = strtolower((string) ($config['match_mode'] ?? 'contains'));
+        $defaultScore = is_numeric($config['default_score'] ?? null) ? (float) $config['default_score'] : 1.0;
+
+        $selectedCol = $columns[0] ?? null;
+        $effectiveVal = null;
+        $rawInputs = [];
+
+        foreach ($columns as $col) {
+            $colName = trim((string) $col);
+            $val = $this->extractColumnValue($data, $colName);
+            $rawInputs[$colName] = $val;
+            if ($effectiveVal === null && $this->isValidTextValue($val)) {
+                $effectiveVal = $val;
+                $selectedCol = $colName;
+            }
+        }
+
+        $score = $defaultScore;
+        $ruleMatched = 'Nilai kolom tidak cocok kata kunci, menggunakan skor default (' . $this->formatNumericForDisplay($defaultScore) . ')';
+
+        if ($effectiveVal !== null) {
+            $normalizedInput = strtolower(trim($effectiveVal));
+            foreach ($mappings as $entry) {
+                if (! is_array($entry)) {
+                    continue;
+                }
+                $keyword = strtolower(trim((string) ($entry['keyword'] ?? '')));
+                $mappedScore = $entry['score'] ?? null;
+                if ($keyword === '' || ! is_numeric($mappedScore)) {
+                    continue;
+                }
+
+                $matched = $matchMode === 'exact'
+                    ? $normalizedInput === $keyword
+                    : str_contains($normalizedInput, $keyword);
+
+                if ($matched) {
+                    $score = (float) $mappedScore;
+                    $ruleMatched = sprintf("Kolom %s ('%s') cocok dengan kata kunci '%s'", $selectedCol, $effectiveVal, $entry['keyword']);
+                    break;
+                }
+            }
+        } else {
+            $ruleMatched = 'Kolom sumber kosong/tidak valid, menggunakan skor default (' . $this->formatNumericForDisplay($defaultScore) . ')';
+        }
+
+        return [
+            'criterion' => $def['code'] ?? 'CUSTOM',
+            'label' => $def['name'] ?? 'Pemetaan Kata Kunci',
+            'type' => $def['type'] ?? 'benefit',
+            'score' => floor($score) == $score ? (int) $score : $score,
+            'source_used' => $selectedCol,
+            'rule_matched' => $ruleMatched,
+            'raw_inputs' => $rawInputs,
+        ];
+    }
+
+    private function evaluateNumericRange(array $data, array $def): array
+    {
+        $columns = array_values(array_filter((array) ($def['source_columns'] ?? []), fn ($col) => trim((string) $col) !== ''));
+        $config = is_array($def['rule_config'] ?? null) ? $def['rule_config'] : [];
+        $useRawNumeric = (bool) ($config['use_raw_numeric'] ?? false);
+        $ranges = is_array($config['ranges'] ?? null) ? $config['ranges'] : [];
+        $defaultScore = is_numeric($config['default_score'] ?? null) ? (float) $config['default_score'] : 1.0;
+
+        $selectedCol = $columns[0] ?? null;
+        $rawInputs = [];
+        $numericValue = null;
+
+        foreach ($columns as $col) {
+            $colName = trim((string) $col);
+            $val = $this->extractColumnValue($data, $colName);
+            $rawInputs[$colName] = $val;
+            if ($numericValue === null && $val !== null) {
+                $parsed = $this->parseNumericValue($val);
+                if ($parsed !== null) {
+                    $numericValue = $parsed;
+                    $selectedCol = $colName;
+                }
+            }
+        }
+
+        $score = $defaultScore;
+        $ruleMatched = 'Tidak ditemukan nilai numerik valid, menggunakan skor default (' . $this->formatNumericForDisplay($defaultScore) . ')';
+
+        if ($numericValue !== null) {
+            if ($useRawNumeric || $ranges === []) {
+                $minAllowed = in_array(strtolower((string) ($def['type'] ?? 'benefit')), ['target', 'threshold'], true) ? 0.0 : 0.0001;
+                $score = max($minAllowed, $numericValue);
+                $ruleMatched = sprintf('Menggunakan nilai numerik langsung dari %s = %s', $selectedCol, $this->formatNumericForDisplay($numericValue));
+            } else {
+                foreach ($ranges as $range) {
+                    if (! is_array($range) || ! is_numeric($range['score'] ?? null)) {
+                        continue;
+                    }
+                    $min = isset($range['min']) && $range['min'] !== '' && is_numeric($range['min']) ? (float) $range['min'] : -INF;
+                    $max = isset($range['max']) && $range['max'] !== '' && is_numeric($range['max']) ? (float) $range['max'] : INF;
+                    if ($numericValue >= $min && $numericValue <= $max) {
+                        $score = (float) $range['score'];
+                        $ruleMatched = sprintf(
+                            'Nilai %s (%s) berada pada rentang [%s, %s]',
+                            $selectedCol,
+                            $this->formatNumericForDisplay($numericValue),
+                            $min === -INF ? '-∞' : $this->formatNumericForDisplay($min),
+                            $max === INF ? '+∞' : $this->formatNumericForDisplay($max)
+                        );
+                        break;
+                    }
+                }
+            }
+        }
+
+        return [
+            'criterion' => $def['code'] ?? 'CUSTOM',
+            'label' => $def['name'] ?? 'Evaluasi Rentang Numerik',
+            'type' => $def['type'] ?? 'benefit',
+            'score' => floor($score) == $score ? (int) $score : round($score, 4),
+            'parsed_numeric' => $numericValue,
+            'rule_matched' => $ruleMatched,
+            'raw_inputs' => $rawInputs,
+        ];
     }
 
     private function evaluateC1(array $data): array
@@ -351,8 +587,68 @@ class CriteriaScoringRuleEngine
             if (array_key_exists($key, $data) && $data[$key] !== null) {
                 return (string) $data[$key];
             }
+            if (isset($data['raw_payload']) && is_array($data['raw_payload']) && array_key_exists($key, $data['raw_payload']) && $data['raw_payload'][$key] !== null) {
+                return (string) $data['raw_payload'][$key];
+            }
         }
 
         return null;
+    }
+
+    private function extractColumnValue(array $data, string $column): ?string
+    {
+        $snake = Str::snake($column);
+        $aliasMap = [
+            'NAME' => 'customer_name',
+            'CODE' => 'customer_code',
+            'TYPE' => 'type',
+            'COMPANY' => 'company',
+            'DELIVERY ADDRESS' => 'delivery_address',
+            'STATUS' => 'status',
+            'paymentTerm' => 'current_payment_term',
+        ];
+
+        $candidates = array_unique(array_filter([
+            $column,
+            $aliasMap[$column] ?? null,
+            $snake,
+            strtolower($column),
+        ]));
+
+        return $this->extractField($data, $candidates);
+    }
+
+    private function validateValueForColumn(string $column, ?string $value): bool
+    {
+        $lowerCol = strtolower($column);
+        if (str_starts_with($lowerCol, 'img')) {
+            return $this->isValidImageUrl($value);
+        }
+        if (in_array($lowerCol, ['npwp', 'nib', 'sppkp', 'nik'], true)) {
+            return $this->isValidDocumentValue($value);
+        }
+
+        return $this->isValidTextValue($value);
+    }
+
+    private function parseNumericValue(string $value): ?float
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+        if (is_numeric($trimmed)) {
+            return (float) $trimmed;
+        }
+        if (preg_match('/-?\d+(?:[\.,]\d+)?/', $trimmed, $matches) === 1) {
+            return (float) str_replace(',', '.', $matches[0]);
+        }
+
+        return null;
+    }
+
+    private function formatNumericForDisplay(float $value): string
+    {
+        return floor($value) == $value ? (string) (int) $value : number_format($value, 2, '.', '');
     }
 }

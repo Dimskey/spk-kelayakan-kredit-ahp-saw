@@ -72,10 +72,11 @@ class CsvCustomerImporterService
                     continue;
                 }
 
-                $extraPayload = [];
-                foreach (self::EXTRA_PAYLOAD_COLUMNS as $extraCol) {
-                    if (array_key_exists($extraCol, $assoc)) {
-                        $extraPayload[$extraCol] = $this->cleanScalar($assoc[$extraCol]);
+                $rawPayload = [];
+                foreach ($assoc as $colKey => $colVal) {
+                    $cleanedColKey = trim((string) $colKey);
+                    if ($cleanedColKey !== '') {
+                        $rawPayload[$cleanedColKey] = $this->cleanScalar($colVal);
                     }
                 }
 
@@ -107,7 +108,7 @@ class CsvCustomerImporterService
                     'billing_email' => $this->cleanScalar($assoc['billingEmail'] ?? $assoc['billing_email'] ?? null),
                     'current_payment_term' => $this->cleanScalar($assoc['paymentTerm'] ?? $assoc['current_payment_term'] ?? null),
                     'status' => $this->cleanScalar($assoc['STATUS'] ?? $assoc['status'] ?? null),
-                    'raw_payload' => json_encode($extraPayload, JSON_UNESCAPED_UNICODE),
+                    'raw_payload' => json_encode($rawPayload, JSON_UNESCAPED_UNICODE),
                     'import_batch_id' => $resolvedBatchId,
                     'created_at' => $now,
                     'updated_at' => $now,

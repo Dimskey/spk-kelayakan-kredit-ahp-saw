@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -23,8 +24,8 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/login');
 
         $response->assertStatus(200);
-        $response->assertSee('Welcome back!');
-        $response->assertSee('Register now');
+        $response->assertSee('Masuk ke Sistem');
+        $response->assertSee('Daftar sekarang');
     }
 
     public function test_register_screen_can_be_rendered(): void
@@ -32,8 +33,16 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/register');
 
         $response->assertStatus(200);
-        $response->assertSee('Create an account');
-        $response->assertSee('Login here');
+        $response->assertSee('Buat Akun Analis');
+        $response->assertSee('Masuk di sini');
+    }
+
+    public function test_database_seeder_does_not_create_hardcoded_admin_user_without_env(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertSame(0, User::count());
+        $this->assertDatabaseMissing('users', ['email' => 'admin@spk.test']);
     }
 
     public function test_new_users_can_register(): void

@@ -10,13 +10,19 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::firstOrCreate(
-            ['email' => 'admin@spk.test'],
-            [
-                'name' => 'Analis Kredit B2B',
-                'password' => Hash::make('password'),
-            ]
-        );
+        $adminEmail = trim((string) env('SEED_ADMIN_EMAIL', ''));
+        $adminPassword = (string) env('SEED_ADMIN_PASSWORD', '');
+        $adminName = trim((string) env('SEED_ADMIN_NAME', 'Analis Kredit B2B')) ?: 'Analis Kredit B2B';
+
+        if ($adminEmail !== '' && $adminPassword !== '') {
+            User::firstOrCreate(
+                ['email' => $adminEmail],
+                [
+                    'name' => $adminName,
+                    'password' => Hash::make($adminPassword),
+                ]
+            );
+        }
 
         $this->call([
             SpkCriteriaSeeder::class,

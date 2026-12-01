@@ -14,11 +14,11 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
 
 ## 2. Panduan Menjalankan Aplikasi Secara Lokal
 
-1. **Migrasi & Seeding Baseline Kriteria, Bobot AHP, serta Akun Demo**:
+1. **Migrasi & Seeding Baseline Kriteria serta Bobot AHP**:
    ```bash
    php artisan migrate:fresh --seed
    ```
-   *(Seeder `DatabaseSeeder` otomatis membuat akun demo default: Email `admin@spk.test` / Password `password`.)*
+   *(Opsional: atur `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env` sebelum menjalankan seeder jika ingin membuat akun awal otomatis, atau daftar langsung melalui halaman `/register`.)*
 2. **Impor Dataset Pelanggan CSV & Hitung Peringkat SAW**:
    ```bash
    php artisan spk:import-csv
@@ -58,8 +58,8 @@ Dokumen ini menjelaskan arsitektur kode, perintah operasional, alur demonstrasi 
 ## 4. Alur Demonstrasi Web Dashboard (4-Level Drilldown)
 
 ### 0. Autentikasi (Login, Register & Logout)
-- Akses `/login` untuk masuk menggunakan akun demo (`admin@spk.test` / `password`) atau klik **Register now** (`/register`) untuk membuat akun analis baru.
-- Panel kanan (atau banner atas pada layar mobile/tablet) menampilkan 3 ilustrasi vektor tema SPK Kredit B2B yang berganti otomatis setiap 4 detik.
+- Akses `/register` untuk membuat akun analis baru (tersimpan dengan hash bcrypt di tabel `users`), atau masuk melalui `/login` dengan akun yang sudah terdaftar (termasuk akun yang dibuat via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` di `.env`).
+- Panel vektor di kanan (atau di bawah form pada layar mobile/tablet) menampilkan 3 ilustrasi tema SPK Kredit B2B yang berganti otomatis setiap 4 detik.
 - Setelah masuk ke dashboard, nama pengguna aktif dan tombol **Logout** tampil di pojok kanan header.
 
 ### A. Demonstrasi Drilldown Level 0 $\to$ Level 3

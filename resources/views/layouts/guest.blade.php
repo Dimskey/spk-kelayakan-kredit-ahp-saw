@@ -13,24 +13,34 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-white text-zinc-950 antialiased selection:bg-zinc-900 selection:text-white">
+<body class="min-h-screen bg-surface text-ink antialiased selection:bg-zinc-900 selection:text-white">
     <main class="min-h-screen flex flex-col lg:grid lg:grid-cols-2">
-        {{-- Form Column (below showcase on mobile/tablet, left on desktop) --}}
-        <section class="flex-1 flex flex-col justify-center px-5 py-7 sm:px-10 sm:py-10 lg:px-16 order-2 lg:order-1">
-            <div class="w-full max-w-[380px] mx-auto">
-                <div class="mb-6 sm:mb-8 flex items-center justify-center lg:justify-start gap-2 text-xs font-semibold tracking-tight text-zinc-700">
-                    <span class="inline-block w-2.5 h-2.5 bg-zinc-950 rounded-xs"></span>
+        {{-- Left Column: Primary Auth Form (Rendered first on mobile & left on desktop) --}}
+        <section class="flex-1 bg-surface flex flex-col justify-between px-6 py-7 sm:px-10 lg:px-14">
+            <div class="flex items-center justify-between gap-2 text-xs font-semibold tracking-tight text-ink">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2.5 h-2.5 bg-emerald-700 rounded-xs"></span>
                     <span>SPK KREDIT B2B</span>
-                    <span class="text-zinc-300">/</span>
-                    <span class="font-mono-tabular text-zinc-500">AHP &amp; SAW</span>
+                    <span class="text-zinc-300 select-none">/</span>
+                    <span class="font-mono-tabular text-muted font-medium">AHP &amp; SAW</span>
                 </div>
+                <span class="font-mono-tabular text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-xs border border-hairline bg-canvas text-muted">
+                    Auth Portal
+                </span>
+            </div>
 
+            <div class="w-full max-w-[380px] mx-auto my-auto py-8">
                 @yield('content')
+            </div>
+
+            <div class="border-t border-hairline pt-4 text-[11px] text-muted flex items-center justify-between gap-2">
+                <span>Evaluasi Term of Payment B2B</span>
+                <span class="font-mono-tabular">AHP &middot; SAW</span>
             </div>
         </section>
 
-        {{-- Showcase Column (top hero on mobile/tablet, right column on desktop) --}}
-        <aside class="flex p-3 sm:p-4 lg:p-5 bg-white order-1 lg:order-2">
+        {{-- Right Column: Vector Showcase Panel --}}
+        <aside class="flex p-3 sm:p-4 lg:p-5 bg-surface">
             @include('auth.partials.showcase-panel')
         </aside>
     </main>

@@ -68,6 +68,64 @@
         </div>
     </div>
 
+    {{-- Beginner-Friendly Guide (Collapsible) --}}
+    <div x-data="{ showGuide: true }" class="bg-[#eef7ef]/70 border border-emerald-200/80 rounded-sm overflow-hidden">
+        <div class="px-5 py-3 flex items-center justify-between gap-3 border-b border-emerald-200/60 bg-[#eef7ef]">
+            <div class="flex items-center gap-2.5">
+                <span class="w-5 h-5 rounded-xs bg-zinc-950 text-white font-mono-tabular text-[11px] font-bold flex items-center justify-center">?</span>
+                <div>
+                    <h2 class="text-xs sm:text-sm font-bold text-ink">Panduan Pemula: Apa itu What-If Analysis &amp; Cara Pakainya di SPK Ini</h2>
+                </div>
+            </div>
+            <button type="button"
+                    x-on:click="showGuide = !showGuide"
+                    class="px-2.5 py-1 rounded-xs border border-emerald-300 bg-white text-[11px] font-mono-tabular font-semibold text-emerald-950 hover:bg-emerald-50 transition-colors cursor-pointer"
+                    x-text="showGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan'">
+            </button>
+        </div>
+
+        <div x-show="showGuide" x-transition class="p-5 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {{-- Card 1: Pengertian --}}
+                <div class="bg-white border border-zinc-900/10 rounded-sm p-4 space-y-1.5">
+                    <div class="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-emerald-800">01 &middot; Konsep Dasar</div>
+                    <h3 class="text-xs font-bold text-ink">Apa itu What-If Analysis?</h3>
+                    <p class="text-[11px] text-muted leading-relaxed">
+                        Artinya <strong class="text-ink">&ldquo;Bagaimana Jika...&rdquo;</strong>. Fitur ini adalah <strong class="text-ink">ruang uji coba (simulasi)</strong> untuk menebak dampak sebelum mengambil keputusan nyata. Anda bebas mengotak-atik angka di sini tanpa takut merusak data asli di database.
+                    </p>
+                </div>
+
+                {{-- Card 2: Mode 1 vs Mode 2 --}}
+                <div class="bg-white border border-zinc-900/10 rounded-sm p-4 space-y-1.5">
+                    <div class="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-emerald-800">02 &middot; Penerapan di SPK</div>
+                    <h3 class="text-xs font-bold text-ink">Dua Cara Simulasi</h3>
+                    <p class="text-[11px] text-muted leading-relaxed">
+                        <strong class="text-ink">1. Per Pelanggan:</strong> Uji skenario 1 entitas (misal: <em>&ldquo;Bagaimana jika dokumen pelanggan ini lengkap semua?&rdquo;</em>).<br>
+                        <strong class="text-ink">2. Bobot &amp; Threshold:</strong> Uji kebijakan perusahaan ke seluruh pelanggan sekaligus (misal: memperketat syarat <span class="font-mono-tabular">NET_30</span>).
+                    </p>
+                </div>
+
+                {{-- Card 3: Cara Membaca Hasil --}}
+                <div class="bg-white border border-zinc-900/10 rounded-sm p-4 space-y-1.5">
+                    <div class="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-emerald-800">03 &middot; Cara Baca Hasil</div>
+                    <h3 class="text-xs font-bold text-ink">Benefit, Cost &amp; Skor V</h3>
+                    <p class="text-[11px] text-muted leading-relaxed">
+                        <span class="font-mono-tabular text-emerald-800 font-semibold">BENEFIT</span>: makin besar skor (5), makin bagus.<br>
+                        <span class="font-mono-tabular text-rose-800 font-semibold">COST</span> (Risiko): makin kecil skor (1), makin bagus.<br>
+                        <strong class="text-ink">Skor V</strong> (<span class="font-mono-tabular">0–1</span>) menentukan apakah klien dapat tempo <span class="font-mono-tabular">NET_30</span>, <span class="font-mono-tabular">NET_14</span>, atau tunai (<span class="font-mono-tabular">CBD</span>).
+                    </p>
+                </div>
+            </div>
+
+            <div class="px-3.5 py-2.5 rounded-sm bg-white/90 border border-hairline text-[11px] text-muted flex flex-wrap items-center justify-between gap-2">
+                <span>
+                    <strong class="text-ink">Contoh Cepat:</strong> Pilih mode <em>Simulasi Per Pelanggan</em> &rarr; pilih pelanggan berstatus <span class="font-mono-tabular text-rose-700 font-semibold">CBD</span> &rarr; klik tombol <strong class="text-ink">&ldquo;Simulasi Perbaikan Skor&rdquo;</strong> untuk melihat bagaimana statusnya bisa naik ke <span class="font-mono-tabular text-emerald-700 font-semibold">NET_30</span>.
+                </span>
+                <span class="font-mono-tabular text-[10px] text-emerald-800 font-semibold">100% AMAN &middot; TIDAK MENGUBAH DATA ASLI</span>
+            </div>
+        </div>
+    </div>
+
     {{-- Error Alert --}}
     <div x-show="errorMessage" x-cloak class="px-4 py-3 rounded-sm border border-rose-300 bg-rose-50 text-rose-900 text-xs font-medium flex items-center justify-between">
         <span x-text="errorMessage"></span>

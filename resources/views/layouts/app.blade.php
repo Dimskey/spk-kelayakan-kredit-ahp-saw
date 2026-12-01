@@ -36,6 +36,10 @@
                            class="px-2.5 py-1.5 rounded-sm whitespace-nowrap transition-colors border {{ request()->routeIs('spk.master.*') ? 'bg-[#eef7ef] text-emerald-950 border-emerald-300 font-semibold' : 'border-transparent text-muted hover:text-ink hover:bg-subtle' }}">
                             <span class="font-mono-tabular text-[11px] opacity-75 mr-1">03</span>Master &amp; Konfigurasi
                         </a>
+                        <a href="{{ route('spk.whatif') }}"
+                           class="px-2.5 py-1.5 rounded-sm whitespace-nowrap transition-colors border {{ request()->routeIs('spk.whatif*') ? 'bg-[#eef7ef] text-emerald-950 border-emerald-300 font-semibold' : 'border-transparent text-muted hover:text-ink hover:bg-subtle' }}">
+                            <span class="font-mono-tabular text-[11px] opacity-75 mr-1">04</span>What-If Analysis
+                        </a>
                     </nav>
                 </div>
 

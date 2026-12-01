@@ -5,7 +5,10 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Spk\AhpInspectorController;
 use App\Http\Controllers\Spk\SpkDashboardController;
 use App\Http\Controllers\Spk\SpkMasterController;
+use App\Http\Controllers\Spk\WhatIfAnalysisController;
 use Illuminate\Support\Facades\Route;
+
+Route::view('/', 'landing')->name('landing');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
@@ -17,7 +20,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
-    Route::get('/', [SpkDashboardController::class, 'index'])->name('spk.dashboard');
+    Route::get('/dashboard', [SpkDashboardController::class, 'index'])->name('spk.dashboard');
     Route::get('/export-csv', [SpkDashboardController::class, 'exportCsv'])->name('spk.export.csv');
     Route::get('/customers/{customer}/dossier', [SpkDashboardController::class, 'dossier'])->name('spk.customers.dossier');
     Route::post('/import-csv', [SpkDashboardController::class, 'importCsv'])->name('spk.import.csv');
@@ -42,4 +45,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/customers/{customer}', [SpkMasterController::class, 'updateCustomer'])->name('customers.update');
         Route::delete('/customers/{customer}', [SpkMasterController::class, 'destroyCustomer'])->name('customers.destroy');
     });
+
+    Route::get('/what-if-analysis', [WhatIfAnalysisController::class, 'index'])->name('spk.whatif');
+    Route::post('/what-if-analysis/simulate', [WhatIfAnalysisController::class, 'simulate'])->name('spk.whatif.simulate');
 });

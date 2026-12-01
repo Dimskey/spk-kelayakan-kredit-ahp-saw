@@ -79,7 +79,7 @@ class SpkDashboardAndAhpWebTest extends TestCase
     {
         [$c1, $c2] = $this->seedSampleCustomersAndAssessments();
 
-        $response = $this->get('/');
+        $response = $this->get('/dashboard');
 
         $response->assertStatus(200);
         $response->assertSee('Ikhtisar Kelayakan Kredit Pelanggan B2B');
@@ -94,19 +94,19 @@ class SpkDashboardAndAhpWebTest extends TestCase
         [$c1, $c2] = $this->seedSampleCustomersAndAssessments();
 
         // Filter by C1=5 & NET_30 should show PT PRIMA MITRA SEJAHTERA and exclude TOKO MAJU MANDIRI
-        $net30Res = $this->get('/?c1=5&top=NET_30');
+        $net30Res = $this->get('/dashboard?c1=5&top=NET_30');
         $net30Res->assertStatus(200);
         $net30Res->assertSee('PT PRIMA MITRA SEJAHTERA');
         $net30Res->assertDontSee('TOKO MAJU MANDIRI');
 
         // Filter by policy_gap=upgrade_candidate (current CBD -> NET_30/NET_14)
-        $upgradeRes = $this->get('/?policy_gap=upgrade_candidate');
+        $upgradeRes = $this->get('/dashboard?policy_gap=upgrade_candidate');
         $upgradeRes->assertStatus(200);
         $upgradeRes->assertSee('PT PRIMA MITRA SEJAHTERA');
         $upgradeRes->assertDontSee('TOKO MAJU MANDIRI');
 
         // Filter by policy_gap=risk_exposure (current 30 Days -> SPK CBD)
-        $riskRes = $this->get('/?policy_gap=risk_exposure');
+        $riskRes = $this->get('/dashboard?policy_gap=risk_exposure');
         $riskRes->assertStatus(200);
         $riskRes->assertSee('TOKO MAJU MANDIRI');
         $riskRes->assertDontSee('PT PRIMA MITRA SEJAHTERA');
@@ -238,7 +238,7 @@ class SpkDashboardAndAhpWebTest extends TestCase
         $this->assertDatabaseMissing('customers', ['customer_code' => 'C-1001']);
         $this->assertDatabaseMissing('customers', ['customer_code' => 'C-1002']);
 
-        $dashboard = $this->get('/');
+        $dashboard = $this->get('/dashboard');
         $dashboard->assertStatus(200);
         $dashboard->assertSee('C-9001');
         $dashboard->assertDontSee('C-1001');

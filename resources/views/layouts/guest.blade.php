@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>@yield('title', 'Masuk — SPK Kredit B2B (AHP & SAW)')</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,12 +19,7 @@
         {{-- Left Column: Primary Auth Form (Rendered first on mobile & left on desktop) --}}
         <section class="flex-1 bg-surface flex flex-col justify-between px-6 py-7 sm:px-10 lg:px-14">
             <div class="flex items-center justify-between gap-2 text-xs font-semibold tracking-tight text-ink">
-                <div class="flex items-center gap-2">
-                    <span class="inline-block w-2.5 h-2.5 bg-emerald-700 rounded-xs"></span>
-                    <span>SPK KREDIT B2B</span>
-                    <span class="text-zinc-300 select-none">/</span>
-                    <span class="font-mono-tabular text-muted font-medium">AHP &amp; SAW</span>
-                </div>
+                <x-brand-logo size="sm" :show-subtitle="false" />
                 <span class="font-mono-tabular text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-xs border border-hairline bg-canvas text-muted">
                     Auth Portal
                 </span>

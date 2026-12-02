@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>SPK Kredit B2B (AHP &amp; SAW) — Evaluasi Term of Payment Terukur</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,11 +22,8 @@
             :class="scrolled ? 'bg-surface/90 backdrop-blur-md border-b border-hairline shadow-2xs' : 'bg-canvas/80 backdrop-blur-xs border-b border-transparent'"
             class="sticky top-0 z-40 transition-all duration-200">
         <div class="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
-            <a href="{{ route('landing') }}" class="flex items-center gap-2.5 text-xs sm:text-sm font-semibold tracking-tight text-ink">
-                <span class="inline-block w-2.5 h-2.5 bg-emerald-700 rounded-xs"></span>
-                <span>SPK KREDIT B2B</span>
-                <span class="text-zinc-300 select-none hidden sm:inline">/</span>
-                <span class="font-mono-tabular text-muted font-medium hidden sm:inline">AHP &amp; SAW</span>
+            <a href="{{ route('landing') }}" class="flex items-center">
+                <x-brand-logo size="sm" :show-subtitle="false" />
             </a>
 
             <nav class="hidden md:flex items-center gap-7 text-xs font-medium text-muted">

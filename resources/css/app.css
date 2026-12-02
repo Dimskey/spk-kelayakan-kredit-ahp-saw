@@ -17,6 +17,14 @@
     --color-ink: #09090b;
     --color-muted: #52525b;
 
+    /* Botanical Sage Left Sidebar Tokens */
+    --color-sidebar-bg: #e6f3e8;
+    --color-sidebar-border: #c5dec9;
+    --color-sidebar-hover: #d8ecdc;
+    --color-sidebar-active: #cbe6d0;
+    --color-sidebar-ink: #0d2e21;
+    --color-sidebar-muted: #3b6050;
+
     /* Semantic Credit Decision Tokens */
     --color-net30-text: #047857;
     --color-net30-bg: #ecfdf5;

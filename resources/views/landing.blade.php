@@ -343,7 +343,7 @@
             </div>
         </section>
 
-        {{-- 3. LIVE METRICS & TRUST STRIP --}}
+        {{-- 3. LIVE METRICS & TRUST STRIP
         <section class="border-y border-hairline bg-surface">
             <div class="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
@@ -365,7 +365,7 @@
                     </div>
                 </div>
             </div>
-        </section>
+        </section> --}}
 
         {{-- 4. METODOLOGI INTERAKTIF: AHP -> SAW -> AUDIT --}}
         <section id="metodologi" class="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-16 lg:py-22">

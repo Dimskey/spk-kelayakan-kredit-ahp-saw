@@ -22,6 +22,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard', [SpkDashboardController::class, 'index'])->name('spk.dashboard');
     Route::get('/export-csv', [SpkDashboardController::class, 'exportCsv'])->name('spk.export.csv');
+    Route::get('/export-pdf', [SpkDashboardController::class, 'exportPdf'])->name('spk.export.pdf');
     Route::get('/customers/{customer}/dossier', [SpkDashboardController::class, 'dossier'])->name('spk.customers.dossier');
     Route::post('/import-csv', [SpkDashboardController::class, 'importCsv'])->name('spk.import.csv');
 

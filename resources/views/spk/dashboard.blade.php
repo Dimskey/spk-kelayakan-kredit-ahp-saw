@@ -17,10 +17,46 @@
 @endsection
 
 @section('nav_actions')
-    <a href="{{ route('spk.export.csv', request()->query()) }}"
-       class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors">
-        Ekspor Hasil CSV
-    </a>
+    <div x-data="{ exportOpen: false }"
+         x-on:click.outside="exportOpen = false"
+         x-on:keydown.escape.window="exportOpen = false"
+         class="relative">
+        <button type="button"
+                x-on:click="exportOpen = !exportOpen"
+                aria-haspopup="true"
+                :aria-expanded="exportOpen.toString()"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-sm border border-emerald-300 bg-[#eef7ef] hover:bg-[#dff0e1] text-emerald-950 transition-colors cursor-pointer">
+            <span>Ekspor Hasil</span>
+            <svg class="w-3.5 h-3.5 transition-transform" :class="exportOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+        </button>
+
+        <div x-show="exportOpen"
+             x-cloak
+             x-transition:enter="transition ease-out duration-150"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-100"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="absolute right-0 mt-1.5 w-60 bg-surface border border-hairline rounded-md shadow-md py-1 z-50">
+            <a href="{{ route('spk.export.csv', request()->query()) }}"
+               x-on:click="exportOpen = false"
+               class="block px-3 py-2 text-xs hover:bg-subtle transition-colors">
+                <div class="font-semibold text-ink">Ekspor Hasil CSV (.csv)</div>
+                <div class="text-[11px] text-muted mt-0.5">Data peringkat &amp; skor matriks SAW</div>
+            </a>
+            <div class="my-1 border-t border-hairline"></div>
+            <a href="{{ route('spk.export.pdf', request()->query()) }}"
+               x-on:click="exportOpen = false"
+               class="block px-3 py-2 text-xs hover:bg-[#eef7ef] transition-colors">
+                <div class="font-semibold text-emerald-950">Ekspor Laporan PDF (.pdf)</div>
+                <div class="text-[11px] text-muted mt-0.5">Laporan lengkap tahapan AHP, SAW &amp; hasil</div>
+            </a>
+        </div>
+    </div>
+
     <button type="button"
             onclick="window.dispatchEvent(new CustomEvent('open-csv-modal'))"
             class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">

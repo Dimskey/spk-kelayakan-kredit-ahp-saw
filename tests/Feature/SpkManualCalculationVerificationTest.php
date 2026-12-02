@@ -205,4 +205,36 @@ class SpkManualCalculationVerificationTest extends TestCase
         $this->assertStringContainsString('NET_30', $csvOutput);
         $this->assertStringNotContainsString('C-EXP-2', $csvOutput);
     }
+
+    public function test_export_pdf_endpoint_generates_valid_pdf_report(): void
+    {
+        $this->seed(SpkCriteriaSeeder::class);
+
+        Customer::create([
+            'customer_code' => 'C-PDF-1',
+            'customer_name' => 'PT LAPORAN PDF',
+            'business_entity' => 'pt',
+            'npwp' => '0503508210418000',
+            'nib' => '1509230149162',
+            'sppkp' => 'S-529/PKP/2023',
+            'pic' => 'Andi',
+            'nik' => '3174050804770004',
+            'img_ktp' => 'https://example.com/ktp.jpg',
+            'customer_type' => 'reseller',
+            'delivery_address' => 'Jl. Industri No. 1',
+            'billing_address' => 'Jl. Industri No. 1',
+            'delivery_phone' => '08111386860',
+            'email' => 'andi@laporan.co.id',
+            'current_payment_term' => 'CBD',
+        ]);
+
+        app(SpkAssessmentOrchestratorService::class)->recalculateForActiveSession();
+
+        $this->get('/export-pdf')->assertRedirect('/login');
+
+        $res = $this->actingAs(User::factory()->create())->get('/export-pdf');
+        $res->assertStatus(200);
+        $this->assertStringStartsWith('application/pdf', (string) $res->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', $res->getContent());
+    }
 }

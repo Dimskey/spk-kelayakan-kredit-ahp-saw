@@ -8,12 +8,15 @@ use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
 use App\Models\SpkSetting;
+use App\Services\Spk\AhpCalculatorService;
 use App\Services\Spk\CsvCustomerImporterService;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\SpkCriteriaSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -345,6 +348,65 @@ class SpkDashboardController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    public function exportPdf(Request $request): Response
+    {
+        [$activeSession, $criteria] = $this->ensureInitialized();
+        $thresholds = SpkSetting::getTopThresholds();
+        $macro = $this->buildMacroOverview($activeSession);
+        $matrices = $this->buildCrossTabulationMatrices($activeSession);
+        $filters = $this->extractFilters($request);
+        $activeFilterBreadcrumbs = $this->buildFilterBreadcrumbs($filters, $request);
+
+        $ahpCalculator = app(AhpCalculatorService::class);
+        $rawMatrix = $activeSession->raw_matrix_snapshot
+            ?: $ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
+        $ahpCalculation = $ahpCalculator->calculate($rawMatrix);
+
+        $query = CustomerAssessment::query()
+            ->select('customer_assessments.*')
+            ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
+            ->with('customer')
+            ->where('customer_assessments.ahp_session_id', $activeSession->id);
+
+        $this->applyLevel1Filters($query, $filters);
+        $query->orderBy('customer_assessments.rank', 'asc');
+
+        $totalFiltered = (clone $query)->count();
+        $maxPdfRows = 200;
+        $assessments = $query->take($maxPdfRows)->get();
+
+        // Compute SAW extrema across the active session population for formula transparency
+        $allAssessments = CustomerAssessment::where('ahp_session_id', $activeSession->id)->get();
+        $sawExtrema = [];
+        foreach ($criteria as $criterion) {
+            $scores = $allAssessments
+                ->map(fn ($a) => $a->getScoreFor($criterion->code))
+                ->filter(fn ($v) => $v !== null);
+            $sawExtrema[$criterion->code] = [
+                'max' => $scores->isNotEmpty() ? (float) $scores->max() : 0.0,
+                'min' => $scores->isNotEmpty() ? (float) $scores->min() : 0.0,
+            ];
+        }
+
+        $pdf = Pdf::loadView('spk.report-pdf', [
+            'activeSession' => $activeSession,
+            'criteria' => $criteria,
+            'thresholds' => $thresholds,
+            'macro' => $macro,
+            'matrices' => $matrices,
+            'ahpCalculation' => $ahpCalculation,
+            'assessments' => $assessments,
+            'totalFiltered' => $totalFiltered,
+            'maxPdfRows' => $maxPdfRows,
+            'sawExtrema' => $sawExtrema,
+            'activeFilterBreadcrumbs' => $activeFilterBreadcrumbs,
+            'topLabels' => self::TOP_LABELS,
+            'generatedAt' => now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB',
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->download('laporan-spk-ahp-saw-kredit-b2b.pdf');
     }
 
     private function ensureInitialized(): array

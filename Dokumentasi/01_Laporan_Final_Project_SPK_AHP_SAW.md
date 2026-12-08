@@ -84,29 +84,37 @@ Berdasarkan proposal dan observasi langsung terhadap `Asets/Customer (3).csv` ($
 ## BAB III — PERANCANGAN SISTEM & ARSITEKTUR DRILLDOWN
 
 ### 3.1 Stack Teknologi & Modul Backend
-Aplikasi dibangun menggunakan **Laravel 13** (PHP 8.3+), database **SQLite**, serta **Blade + Alpine.js + Tailwind CSS v4 (Vite)**.
-- **Authentication & Access Control (`app/Http/Controllers/Auth/`)**:
-  - `AuthenticatedSessionController` & `RegisteredUserController`: Menangani proses login, registrasi akun baru, regenerasi sesi, dan logout menggunakan Laravel session guard.
-  - Seluruh endpoint utama (`/`, `/ahp-inspector`, `/export-csv`, `/import-csv`, `/customers/{customer}/dossier`) dilindungi middleware `auth`, sedangkan `/login` dan `/register` menggunakan middleware `guest`.
+Aplikasi dibangun menggunakan **Laravel 13** (PHP 8.3+), database **SQLite**, **Blade + Alpine.js + Tailwind CSS v4 (Vite)**, serta **`barryvdh/laravel-dompdf`** untuk ekspor laporan PDF.
+- **Landing Page, Authentication & Role-Based Access Control (`app/Http/Controllers/Auth/` & `app/Http/Middleware/EnsureUserHasRole.php`)**:
+  - Halaman publik `/` menyajikan *Landing Page* (`resources/views/landing.blade.php`), sedangkan ruang kerja dashboard berada di `/dashboard`.
+  - `AuthenticatedSessionController` & `RegisteredUserController`: Menangani proses login, registrasi akun baru (otomatis diberi role `manager`), regenerasi sesi, dan logout menggunakan Laravel session guard.
+  - Mekanisme **RBAC (`admin` & `manager`)** melalui middleware `auth` dan `role:admin`:
+    - **`admin`**: Akses penuh ke seluruh fitur (Portfolio & Drilldown, Simpan/Hapus History, Impor CSV, Ekspor CSV/PDF, AHP Inspector edit/apply/reset, Master & Konfigurasi, serta What-If Analysis).
+    - **`manager`**: Dapat melihat *Portfolio & Drilldown*, memilih & melihat History Dashboard SAW, membuka Dossier, mengekspor CSV/PDF, meninjau *AHP Inspector* dalam mode *read-only* (tanpa mengubah kriteria atau bobot), serta menjalankan simulasi *What-If Analysis*. Akses ke *Master & Konfigurasi*, Impor CSV, Simpan/Hapus History, dan edit/reset AHP diblokir (`403 Forbidden`).
   - Antarmuka autentikasi mengusung desain *split-screen* responsif dengan panel showcase hijau pastel (`#eef7ef`) yang menampilkan 3 ilustrasi vektor bergantian otomatis (*auto-rotating*).
 - **Service Layer (`app/Services/Spk/`)**:
   - `CsvCustomerImporterService`: Pembaca CSV (*UTF-8 BOM-safe*, auto-deteksi delimiter, *chunked upsert*).
-  - `CriteriaScoringRuleEngine`: Evaluasi deterministik `C1`–`C5` beserta pencatatan `evaluation_trace`.
+  - `CriteriaScoringRuleEngine`: Evaluasi deterministik `C1`–`C5` (dan kriteria kustom fleksibel) beserta pencatatan `evaluation_trace`.
   - `AhpCalculatorService`: Kalkulasi matriks normalisasi, bobot $w_i$, $\lambda_{\max}, CI, RI, CR$, serta diagnostik deviasi pasangan.
   - `SawCalculatorService`: Kalkulasi ekstremum $\max/\min$, normalisasi $r_{ij}$, skor $V_i$, peringkat deterministik, dan klasifikasi ToP.
-  - `SpkAssessmentOrchestratorService`: Orkestrasi penghitungan ulang seluruh populasi pelanggan ketika data CSV atau bobot AHP diperbarui.
+  - `SpkAssessmentOrchestratorService`: Orkestrasi penghitungan ulang seluruh populasi pelanggan ketika data CSV, kriteria, atau bobot AHP diperbarui.
+  - `SpkHistoryService`: Penyimpanan snapshot independen perhitungan AHP & SAW ke tabel `spk_calculation_histories` dan `spk_calculation_history_items` agar dapat dipilih ulang khusus pada Dashboard SAW tanpa mengubah data aktif di halaman lain.
 
-### 3.2 Arsitektur 4-Level Interactive Drilldown
+### 3.2 Arsitektur 4-Level Interactive Drilldown & Modul Pendukung
 1. **Level 0 — Executive Portfolio Overview (Macro)**:
    - Strip 5 kolom ringkasan portofolio (*Populasi*, *Net 30*, *Net 14*, *CBD*, dan *Audit Gap Kebijakan*).
    - Dua tabel *Cross-Tabulation Heatmap* interaktif (`C1 Badan Usaha × Rekomendasi ToP` dan `C4 Tipe Pelanggan × C5 Risiko Anomali`) di mana setiap sel angka dapat diklik untuk langsung menyaring Level 1.
+   - **Dropdown Pilih History Perhitungan** di bagian atas Dashboard SAW untuk menampilkan kembali snapshot AHP & SAW yang tersimpan di database, dilengkapi tombol **Simpan History** khusus Admin.
 2. **Level 1 — Master Ranking & Cohort Matrix (Meso)**:
-   - Data grid berdensitas tinggi dengan filter multi-dimensi, pintasan `/` untuk pencarian, **Matrix Mode Switcher** (*Skor Mentah $x_{ij}$* / *Normalisasi $r_{ij}$* / *Terbobot $w_j \cdot r_{ij}$*), perbandingan *Side-by-Side* (2–3 pelanggan), dan ekspor hasil CSV sesuai filter aktif.
+   - Data grid berdensitas tinggi dengan filter multi-dimensi, pintasan `/` untuk pencarian, **Matrix Mode Switcher** (*Skor Mentah $x_{ij}$* / *Normalisasi $r_{ij}$* / *Terbobot $w_j \cdot r_{ij}$*), perbandingan *Side-by-Side* (2–3 pelanggan), serta **Dropdown Ekspor Hasil (CSV & PDF)** yang menghasilkan file CSV atau laporan PDF terorganisir berisi seluruh tahapan AHP, SAW, dan hasil perankingan.
 3. **Level 2 — Customer Credit Underwriting Dossier (Micro / Slide-Over Drawer)**:
-   - Panel samping kanan menampilkan peringkat `#k`, skor $V_i$, *Stacked Contribution Bar*, narasi otomatis faktor penguat & risiko, serta navigasi antar baris (`←` / `→` / `ESC`).
+   - Panel samping kanan menampilkan peringkat `#k`, skor $V_i$, *Stacked Contribution Bar*, narasi otomatis faktor penguat & risiko, serta navigasi antar baris (`←` / `→` / `ESC`) baik untuk data aktif maupun data history.
 4. **Level 3 — Atomic Data & Formula Trace + AHP Calculation Inspector**:
    - Ekspansi kartu kriteria di dalam Dossier menampilkan isi sel CSV asli (`VALID`/`KOSONG`, perbandingan alamat pengiriman vs penagihan) dan substitusi angka rumus SAW secara eksplisit.
-   - Halaman khusus **AHP Calculation Inspector** menyediakan editor matriks Saaty interaktif dengan validasi $CR \le 0.10$ secara *real-time*.
+   - Halaman **AHP Calculation Inspector** menyediakan editor matriks Saaty interaktif dengan validasi $CR \le 0.10$ secara *real-time* bagi Admin, serta mode *read-only* bagi Manager.
+5. **Modul Pendukung (`Master & Konfigurasi` dan `What-If Analysis`)**:
+   - **Master & Konfigurasi (`/master`, khusus Admin)**: Pengelolaan kriteria fleksibel, ambang batas *Term of Payment*, serta CRUD data pelanggan.
+   - **What-If Analysis (`/what-if-analysis`, Admin & Manager)**: Simulasi perubahan bobot, skor pelanggan, dan threshold secara *real-time* tanpa memengaruhi data produksi di database.
 
 ---
 
@@ -194,9 +202,9 @@ Dari pemrosesan penuh file `Asets/Customer (3).csv` ($2.153$ pelanggan aktif), d
 
 ### 5.1 Kesimpulan
 1. Sistem Pendukung Keputusan kelayakan fasilitas kredit (*Term of Payment*) berbasis **AHP dan SAW** telah berhasil dibangun menggunakan **Laravel 13** dan mampu memproses **2.153 pelanggan** secara deterministik.
-2. Seluruh rumus matematis AHP ($\lambda_{\max}, CI, CR$) dan SAW ($r_{ij}, w_j \cdot r_{ij}, V_i$) terbukti identik dengan perhitungan manual dan lolos **35 pengujian otomatis** (*unit & feature tests*, termasuk pengujian autentikasi Login, Register, dan Logout).
-3. Desain **4-Level Interactive Drilldown** dan antarmuka *Anti-AI-Slop* memberikan visibilitas penuh kepada manajemen mulai dari pola kohort portofolio hingga inspeksi sel CSV asli per pelanggan.
+2. Seluruh rumus matematis AHP ($\lambda_{\max}, CI, CR$) dan SAW ($r_{ij}, w_j \cdot r_{ij}, V_i$) terbukti identik dengan perhitungan manual dan lolos **57 pengujian otomatis** (*unit & feature tests*, mencakup pengujian autentikasi, RBAC `admin` & `manager`, history snapshot AHP–SAW, ekspor CSV/PDF, konfigurasi master kriteria fleksibel, serta simulasi *What-If Analysis*).
+3. Desain **4-Level Interactive Drilldown**, pemisahan hak akses berbasis role, snapshot history dashboard, serta laporan ekspor CSV & PDF memberikan visibilitas penuh kepada manajemen mulai dari pola kohort portofolio hingga inspeksi sel CSV asli per pelanggan.
 
 ### 5.2 Saran Pengembangan Lanjutan
 1. Integrasi langsung dengan sistem ERP/akuntansi untuk menambahkan kriteria historis riwayat keterlambatan pembayaran (*Days Sales Outstanding* / DSO) bagi pelanggan *repeat*.
-2. Penambahan mekanisme *Role-Based Access Control* (RBAC) sehingga perubahan bobot AHP dan persetujuan kenaikan *Term of Payment* memiliki otorisasi berjenjang (*Sales* $\to$ *Credit Control* $\to$ *Finance Director*).
+2. Perluasan mekanisme RBAC yang sudah berjalan (`admin` & `manager`) menjadi alur persetujuan (*approval workflow*) kenaikan *Term of Payment* berjenjang lengkap dengan *audit trail* persetujuan (*Sales* $\to$ *Credit Control* $\to$ *Finance Director*).

@@ -13,18 +13,28 @@
     </div>
 @endsection
 
+@php
+    $isAdmin = auth()->check() && auth()->user()->isAdmin();
+@endphp
+
 @section('nav_actions')
-    <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
-       class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors">
-        Kelola Kriteria ({{ $criteria->count() }})
-    </a>
-    <form method="POST" action="{{ route('spk.ahp.reset') }}">
-        @csrf
-        <button type="submit"
-                class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
-            Reset Baseline Default
-        </button>
-    </form>
+    @if ($isAdmin)
+        <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
+           class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors">
+            Kelola Kriteria ({{ $criteria->count() }})
+        </a>
+        <form method="POST" action="{{ route('spk.ahp.reset') }}">
+            @csrf
+            <button type="submit"
+                    class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
+                Reset Baseline Default
+            </button>
+        </form>
+    @else
+        <span class="px-2.5 py-1.5 text-xs font-semibold rounded-sm border border-sky-200 bg-sky-50 text-sky-900">
+            Mode Lihat Saja (Manager)
+        </span>
+    @endif
 @endsection
 
 @section('content')
@@ -58,6 +68,12 @@
         <span x-text="applyMessage"></span>
         <button type="button" x-on:click="applyMessage = null" class="font-mono-tabular text-[11px] cursor-pointer">TUTUP</button>
     </div>
+
+    @if (! $isAdmin)
+        <div class="border border-sky-200 bg-sky-50/80 text-sky-950 px-3.5 py-2.5 rounded-sm text-xs">
+            <strong>Mode Lihat Saja (Manager)</strong> — Anda dapat meninjau matriks perbandingan berpasangan, vektor bobot prioritas, dan status konsistensi AHP tanpa mengubah kriteria maupun bobot aktif.
+        </div>
+    @endif
 
     {{-- Top Page Header & Live Consistency Strip --}}
     <div class="flex flex-wrap items-baseline justify-between gap-3">
@@ -112,20 +128,28 @@
                 <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">
                     Langkah 1 — Matriks Perbandingan Berpasangan (A<sub x-text="criteria.length + '×' + criteria.length"></sub>)
                 </span>
-                <h2 class="text-xs font-semibold text-ink">Editor Skala Saaty (Segitiga Atas Dapat Diubah &bull; Segitiga Bawah Otomatis Resiprokal 1/a<sub>ij</sub>)</h2>
+                <h2 class="text-xs font-semibold text-ink">
+                    @if ($isAdmin)
+                        Editor Skala Saaty (Segitiga Atas Dapat Diubah &bull; Segitiga Bawah Otomatis Resiprokal 1/a<sub>ij</sub>)
+                    @else
+                        Matriks Perbandingan Berpasangan Aktif (Read-Only &bull; Segitiga Bawah Resiprokal 1/a<sub>ij</sub>)
+                    @endif
+                </h2>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button"
-                        x-on:click="loadInconsistentDemo()"
-                        class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer">
-                    Simulasi Matriks Tidak Konsisten (Uji CR &gt; 0.10)
-                </button>
-                <button type="button"
-                        x-on:click="loadSavedMatrix()"
-                        class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
-                    Muat Matriks Tersimpan
-                </button>
-            </div>
+            @if ($isAdmin)
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button"
+                            x-on:click="loadInconsistentDemo()"
+                            class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer">
+                        Simulasi Matriks Tidak Konsisten (Uji CR &gt; 0.10)
+                    </button>
+                    <button type="button"
+                            x-on:click="loadSavedMatrix()"
+                            class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
+                        Muat Matriks Tersimpan
+                    </button>
+                </div>
+            @endif
         </div>
 
         <div class="overflow-x-auto">
@@ -153,13 +177,17 @@
                                         <span class="inline-block px-2 py-1 text-muted bg-canvas border border-hairline rounded-xs">1.0000</span>
                                     </template>
                                     <template x-if="i < j">
-                                        <select :value="closestSaatyValue(matrix[i][j])"
-                                                x-on:change="updatePair(i, j, parseFloat($event.target.value))"
-                                                class="px-2 py-1 text-xs bg-surface border border-zinc-300 rounded-xs font-mono-tabular text-right focus:outline-none focus:border-zinc-950 cursor-pointer">
-                                            <template x-for="opt in saatyOptions" :key="opt.label">
-                                                <option :value="opt.value" :selected="Math.abs(matrix[i][j] - opt.value) < 0.001" x-text="opt.label"></option>
-                                            </template>
-                                        </select>
+                                        @if ($isAdmin)
+                                            <select :value="closestSaatyValue(matrix[i][j])"
+                                                    x-on:change="updatePair(i, j, parseFloat($event.target.value))"
+                                                    class="px-2 py-1 text-xs bg-surface border border-zinc-300 rounded-xs font-mono-tabular text-right focus:outline-none focus:border-zinc-950 cursor-pointer">
+                                                <template x-for="opt in saatyOptions" :key="opt.label">
+                                                    <option :value="opt.value" :selected="Math.abs(matrix[i][j] - opt.value) < 0.001" x-text="opt.label"></option>
+                                                </template>
+                                            </select>
+                                        @else
+                                            <span class="font-semibold text-ink" x-text="Number(matrix[i][j]).toFixed(4)"></span>
+                                        @endif
                                     </template>
                                     <template x-if="i > j">
                                         <span class="text-muted" x-text="Number(matrix[i][j]).toFixed(4)"></span>
@@ -180,27 +208,29 @@
             </table>
         </div>
 
-        <div class="px-4 py-3 border-t border-hairline bg-canvas flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-                <label class="text-xs font-medium text-muted">Nama Sesi:</label>
-                <input type="text"
-                       x-model="sessionName"
-                       placeholder="Misal: Kebijakan Kredit Q4 (Prioritas Legalitas)"
-                       class="flex-1 min-w-[220px] max-w-md px-2.5 py-1.5 text-xs bg-surface border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
-            </div>
+        @if ($isAdmin)
+            <div class="px-4 py-3 border-t border-hairline bg-canvas flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+                    <label class="text-xs font-medium text-muted">Nama Sesi:</label>
+                    <input type="text"
+                           x-model="sessionName"
+                           placeholder="Misal: Kebijakan Kredit Q4 (Prioritas Legalitas)"
+                           class="flex-1 min-w-[220px] max-w-md px-2.5 py-1.5 text-xs bg-surface border border-hairline rounded-sm focus:outline-none focus:border-zinc-900">
+                </div>
 
-            <div class="flex items-center gap-2">
-                <span x-show="loadingPreview" x-cloak class="text-[11px] font-mono-tabular text-muted">Menghitung...</span>
-                <button type="button"
-                        x-on:click="applyMatrix()"
-                        :disabled="!calc.is_consistent || applying"
-                        class="px-3.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        :class="calc.is_consistent ? 'bg-[#eef7ef] text-emerald-950 border border-emerald-300 hover:bg-[#dff0e1]' : 'bg-rose-100 text-rose-800 border border-rose-300'">
-                    <span x-show="!applying">Terapkan Bobot &amp; Hitung Ulang Pelanggan</span>
-                    <span x-show="applying" x-cloak>Menyimpan &amp; Menghitung SAW...</span>
-                </button>
+                <div class="flex items-center gap-2">
+                    <span x-show="loadingPreview" x-cloak class="text-[11px] font-mono-tabular text-muted">Menghitung...</span>
+                    <button type="button"
+                            x-on:click="applyMatrix()"
+                            :disabled="!calc.is_consistent || applying"
+                            class="px-3.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            :class="calc.is_consistent ? 'bg-[#eef7ef] text-emerald-950 border border-emerald-300 hover:bg-[#dff0e1]' : 'bg-rose-100 text-rose-800 border border-rose-300'">
+                        <span x-show="!applying">Terapkan Bobot &amp; Hitung Ulang Pelanggan</span>
+                        <span x-show="applying" x-cloak>Menyimpan &amp; Menghitung SAW...</span>
+                    </button>
+                </div>
             </div>
-        </div>
+        @endif
     </section>
 
     {{-- Step 2 & Step 3: Normalized Matrix + Eigenvector + Consistency Vector --}}

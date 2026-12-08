@@ -7,16 +7,20 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\SpkCalculationHistory;
+use App\Models\SpkCalculationHistoryItem;
 use App\Models\SpkSetting;
 use App\Services\Spk\AhpCalculatorService;
 use App\Services\Spk\CsvCustomerImporterService;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
+use App\Services\Spk\SpkHistoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\SpkCriteriaSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -56,48 +60,95 @@ class SpkDashboardController extends Controller
 
     public function index(Request $request): View
     {
-        [$activeSession, $criteria] = $this->ensureInitialized();
-        $thresholds = SpkSetting::getTopThresholds();
+        $histories = SpkCalculationHistory::orderByDesc('saved_at')
+            ->orderByDesc('id')
+            ->get();
 
-        $macro = $this->buildMacroOverview($activeSession);
-        $matrices = $this->buildCrossTabulationMatrices($activeSession);
+        $selectedHistory = $this->resolveSelectedHistory($request);
         $filters = $this->extractFilters($request);
 
-        $query = CustomerAssessment::query()
-            ->select('customer_assessments.*')
-            ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
-            ->with('customer')
-            ->where('customer_assessments.ahp_session_id', $activeSession->id);
+        if ($selectedHistory !== null) {
+            $activeSession = $selectedHistory->toSessionViewObject();
+            $criteria = $selectedHistory->toCriteriaCollection();
+            $thresholds = $selectedHistory->thresholds_snapshot ?? SpkSetting::getTopThresholds();
+            $macro = $selectedHistory->macro_summary ?? [];
+            $matrices = $selectedHistory->matrices_snapshot ?? ['entity_vs_top' => [], 'type_vs_fraud' => []];
 
-        $this->applyLevel1Filters($query, $filters);
+            $query = SpkCalculationHistoryItem::query()
+                ->where('history_id', $selectedHistory->id);
 
-        $sortMap = [
-            'rank' => 'customer_assessments.rank',
-            'preference_score' => 'customer_assessments.preference_score',
-            'customer_code' => 'customers.customer_code',
-            'customer_name' => 'customers.customer_name',
-        ];
-        $legacySortCols = [
-            'C1' => 'customer_assessments.c1_score',
-            'C2' => 'customer_assessments.c2_score',
-            'C3' => 'customer_assessments.c3_score',
-            'C4' => 'customer_assessments.c4_score',
-            'C5' => 'customer_assessments.c5_score',
-        ];
-        foreach ($criteria as $criterion) {
-            $cCode = $criterion->code;
-            $cKey = strtolower($cCode);
-            $sortMap[$cKey] = $legacySortCols[$cCode]
-                ?? DB::raw("CAST(json_extract(customer_assessments.criteria_scores, '$.\"{$cCode}\"') AS REAL)");
+            $this->applyHistoryFilters($query, $filters);
+
+            $sortMap = [
+                'rank' => 'spk_calculation_history_items.rank',
+                'preference_score' => 'spk_calculation_history_items.preference_score',
+                'customer_code' => 'spk_calculation_history_items.customer_code',
+                'customer_name' => 'spk_calculation_history_items.customer_name',
+            ];
+            $legacySortCols = [
+                'C1' => 'spk_calculation_history_items.c1_score',
+                'C2' => 'spk_calculation_history_items.c2_score',
+                'C3' => 'spk_calculation_history_items.c3_score',
+                'C4' => 'spk_calculation_history_items.c4_score',
+                'C5' => 'spk_calculation_history_items.c5_score',
+            ];
+            foreach ($criteria as $criterion) {
+                $cCode = $criterion->code;
+                $cKey = strtolower($cCode);
+                $sortMap[$cKey] = $legacySortCols[$cCode]
+                    ?? DB::raw("CAST(json_extract(spk_calculation_history_items.criteria_scores, '$.\"{$cCode}\"') AS REAL)");
+            }
+
+            $sortKey = array_key_exists($filters['sort'], $sortMap) ? $filters['sort'] : 'rank';
+            $sortDir = strtolower($filters['dir']) === 'desc' ? 'desc' : 'asc';
+            $query->orderBy($sortMap[$sortKey], $sortDir)
+                ->orderBy('spk_calculation_history_items.rank', 'asc');
+
+            $perPage = max(10, min(100, (int) $filters['per_page']));
+            $assessments = $query->paginate($perPage)->withQueryString();
+        } else {
+            [$activeSession, $criteria] = $this->ensureInitialized();
+            $thresholds = SpkSetting::getTopThresholds();
+
+            $macro = $this->buildMacroOverview($activeSession);
+            $matrices = $this->buildCrossTabulationMatrices($activeSession);
+
+            $query = CustomerAssessment::query()
+                ->select('customer_assessments.*')
+                ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
+                ->with('customer')
+                ->where('customer_assessments.ahp_session_id', $activeSession->id);
+
+            $this->applyLevel1Filters($query, $filters);
+
+            $sortMap = [
+                'rank' => 'customer_assessments.rank',
+                'preference_score' => 'customer_assessments.preference_score',
+                'customer_code' => 'customers.customer_code',
+                'customer_name' => 'customers.customer_name',
+            ];
+            $legacySortCols = [
+                'C1' => 'customer_assessments.c1_score',
+                'C2' => 'customer_assessments.c2_score',
+                'C3' => 'customer_assessments.c3_score',
+                'C4' => 'customer_assessments.c4_score',
+                'C5' => 'customer_assessments.c5_score',
+            ];
+            foreach ($criteria as $criterion) {
+                $cCode = $criterion->code;
+                $cKey = strtolower($cCode);
+                $sortMap[$cKey] = $legacySortCols[$cCode]
+                    ?? DB::raw("CAST(json_extract(customer_assessments.criteria_scores, '$.\"{$cCode}\"') AS REAL)");
+            }
+
+            $sortKey = array_key_exists($filters['sort'], $sortMap) ? $filters['sort'] : 'rank';
+            $sortDir = strtolower($filters['dir']) === 'desc' ? 'desc' : 'asc';
+            $query->orderBy($sortMap[$sortKey], $sortDir)
+                ->orderBy('customer_assessments.rank', 'asc');
+
+            $perPage = max(10, min(100, (int) $filters['per_page']));
+            $assessments = $query->paginate($perPage)->withQueryString();
         }
-
-        $sortKey = array_key_exists($filters['sort'], $sortMap) ? $filters['sort'] : 'rank';
-        $sortDir = strtolower($filters['dir']) === 'desc' ? 'desc' : 'asc';
-        $query->orderBy($sortMap[$sortKey], $sortDir)
-            ->orderBy('customer_assessments.rank', 'asc');
-
-        $perPage = max(10, min(100, (int) $filters['per_page']));
-        $assessments = $query->paginate($perPage)->withQueryString();
 
         $activeFilterBreadcrumbs = $this->buildFilterBreadcrumbs($filters, $request);
 
@@ -117,7 +168,76 @@ class SpkDashboardController extends Controller
             'topLabels' => self::TOP_LABELS,
             'fraudLabels' => self::FRAUD_LABELS,
             'repeatLabels' => self::REPEAT_LABELS,
+            'histories' => $histories,
+            'selectedHistory' => $selectedHistory,
         ]);
+    }
+
+    public function storeHistory(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        [$activeSession, $criteria] = $this->ensureInitialized();
+        $thresholds = SpkSetting::getTopThresholds();
+        $macro = $this->buildMacroOverview($activeSession);
+        $matrices = $this->buildCrossTabulationMatrices($activeSession);
+
+        try {
+            $history = app(SpkHistoryService::class)->captureCurrentSnapshot(
+                trim($validated['name']),
+                isset($validated['notes']) && trim((string) $validated['notes']) !== '' ? trim((string) $validated['notes']) : null,
+                $request->user()?->id,
+                $activeSession,
+                $criteria,
+                $thresholds,
+                $macro,
+                $matrices
+            );
+        } catch (InvalidArgumentException $e) {
+            return redirect()
+                ->route('spk.dashboard')
+                ->withErrors(['history' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('spk.dashboard')
+            ->with('status', sprintf(
+                'History "%s" berhasil disimpan (%d pelanggan, CR = %.4f). Pilih dari dropdown History untuk melihatnya kapan saja.',
+                $history->name,
+                $history->total_customers,
+                $history->cr
+            ));
+    }
+
+    public function destroyHistory(SpkCalculationHistory $history): RedirectResponse
+    {
+        $name = $history->name;
+        app(SpkHistoryService::class)->deleteHistory($history);
+
+        return redirect()
+            ->route('spk.dashboard')
+            ->with('status', "History \"{$name}\" berhasil dihapus dari database.");
+    }
+
+    public function historyDossier(SpkCalculationHistory $history, SpkCalculationHistoryItem $item): JsonResponse
+    {
+        if ((int) $item->history_id !== (int) $history->id) {
+            return response()->json([
+                'message' => 'Item history tidak ditemukan pada snapshot yang dipilih.',
+            ], 404);
+        }
+
+        $activeSession = $history->toSessionViewObject();
+        $criteria = $history->toCriteriaCollection();
+        $thresholds = $history->thresholds_snapshot ?? SpkSetting::getTopThresholds();
+        $totalPopulation = $history->total_customers ?: $history->items()->count();
+
+        return response()->json(
+            $this->buildDossierPayload($item->customer, $item, $activeSession, $criteria, $thresholds, $totalPopulation)
+        );
     }
 
     public function dossier(Customer $customer): JsonResponse
@@ -136,6 +256,20 @@ class SpkDashboardController extends Controller
         }
 
         $totalPopulation = CustomerAssessment::where('ahp_session_id', $activeSession->id)->count();
+
+        return response()->json(
+            $this->buildDossierPayload($customer, $assessment, $activeSession, $criteria, $thresholds, $totalPopulation)
+        );
+    }
+
+    private function buildDossierPayload(
+        object $customer,
+        object $assessment,
+        object $activeSession,
+        Collection $criteria,
+        array $thresholds,
+        int $totalPopulation
+    ): array {
         $trace = $assessment->evaluation_trace ?? [];
         $sawTrace = $trace['saw']['formula_trace'] ?? [];
         $sawExtrema = $trace['saw']['extrema'] ?? [];
@@ -181,7 +315,7 @@ class SpkDashboardController extends Controller
 
         $narrative = $this->buildUnderwritingNarrative($customer, $assessment, $criteriaDetails, $thresholds);
 
-        return response()->json([
+        return [
             'customer' => [
                 'id' => $customer->id,
                 'customer_code' => $customer->customer_code,
@@ -222,7 +356,7 @@ class SpkDashboardController extends Controller
             ],
             'criteria_details' => $criteriaDetails,
             'underwriting_narrative' => $narrative,
-        ]);
+        ];
     }
 
     public function importCsv(Request $request): RedirectResponse
@@ -271,19 +405,28 @@ class SpkDashboardController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
-        [$activeSession, $criteria] = $this->ensureInitialized();
+        $selectedHistory = $this->resolveSelectedHistory($request);
         $filters = $this->extractFilters($request);
 
-        $query = CustomerAssessment::query()
-            ->select('customer_assessments.*')
-            ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
-            ->with('customer')
-            ->where('customer_assessments.ahp_session_id', $activeSession->id);
+        if ($selectedHistory !== null) {
+            $criteria = $selectedHistory->toCriteriaCollection();
+            $query = SpkCalculationHistoryItem::query()
+                ->where('history_id', $selectedHistory->id);
+            $this->applyHistoryFilters($query, $filters);
+            $query->orderBy('rank', 'asc');
+            $filename = 'spk-peringkat-kredit-history-' . $selectedHistory->id . '.csv';
+        } else {
+            [$activeSession, $criteria] = $this->ensureInitialized();
+            $query = CustomerAssessment::query()
+                ->select('customer_assessments.*')
+                ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
+                ->with('customer')
+                ->where('customer_assessments.ahp_session_id', $activeSession->id);
 
-        $this->applyLevel1Filters($query, $filters);
-        $query->orderBy('customer_assessments.rank', 'asc');
-
-        $filename = 'spk-peringkat-kredit-ahp-saw.csv';
+            $this->applyLevel1Filters($query, $filters);
+            $query->orderBy('customer_assessments.rank', 'asc');
+            $filename = 'spk-peringkat-kredit-ahp-saw.csv';
+        }
 
         return response()->streamDownload(function () use ($query, $criteria): void {
             $handle = fopen('php://output', 'wb');
@@ -352,33 +495,61 @@ class SpkDashboardController extends Controller
 
     public function exportPdf(Request $request): Response
     {
-        [$activeSession, $criteria] = $this->ensureInitialized();
-        $thresholds = SpkSetting::getTopThresholds();
-        $macro = $this->buildMacroOverview($activeSession);
-        $matrices = $this->buildCrossTabulationMatrices($activeSession);
+        $selectedHistory = $this->resolveSelectedHistory($request);
         $filters = $this->extractFilters($request);
         $activeFilterBreadcrumbs = $this->buildFilterBreadcrumbs($filters, $request);
-
         $ahpCalculator = app(AhpCalculatorService::class);
-        $rawMatrix = $activeSession->raw_matrix_snapshot
-            ?: $ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
-        $ahpCalculation = $ahpCalculator->calculate($rawMatrix);
 
-        $query = CustomerAssessment::query()
-            ->select('customer_assessments.*')
-            ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
-            ->with('customer')
-            ->where('customer_assessments.ahp_session_id', $activeSession->id);
+        if ($selectedHistory !== null) {
+            $activeSession = $selectedHistory->toSessionViewObject();
+            $criteria = $selectedHistory->toCriteriaCollection();
+            $thresholds = $selectedHistory->thresholds_snapshot ?? SpkSetting::getTopThresholds();
+            $macro = $selectedHistory->macro_summary ?? [];
+            $matrices = $selectedHistory->matrices_snapshot ?? ['entity_vs_top' => [], 'type_vs_fraud' => []];
 
-        $this->applyLevel1Filters($query, $filters);
-        $query->orderBy('customer_assessments.rank', 'asc');
+            $rawMatrix = $activeSession->raw_matrix_snapshot
+                ?: $ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
+            $ahpCalculation = $ahpCalculator->calculate($rawMatrix);
 
-        $totalFiltered = (clone $query)->count();
-        $maxPdfRows = 200;
-        $assessments = $query->take($maxPdfRows)->get();
+            $query = SpkCalculationHistoryItem::query()
+                ->where('history_id', $selectedHistory->id);
+            $this->applyHistoryFilters($query, $filters);
+            $query->orderBy('rank', 'asc');
 
-        // Compute SAW extrema across the active session population for formula transparency
-        $allAssessments = CustomerAssessment::where('ahp_session_id', $activeSession->id)->get();
+            $totalFiltered = (clone $query)->count();
+            $maxPdfRows = 200;
+            $assessments = $query->take($maxPdfRows)->get();
+
+            $allAssessments = SpkCalculationHistoryItem::where('history_id', $selectedHistory->id)->get();
+            $pdfFilename = 'laporan-spk-ahp-saw-history-' . $selectedHistory->id . '.pdf';
+        } else {
+            [$activeSession, $criteria] = $this->ensureInitialized();
+            $thresholds = SpkSetting::getTopThresholds();
+            $macro = $this->buildMacroOverview($activeSession);
+            $matrices = $this->buildCrossTabulationMatrices($activeSession);
+
+            $rawMatrix = $activeSession->raw_matrix_snapshot
+                ?: $ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
+            $ahpCalculation = $ahpCalculator->calculate($rawMatrix);
+
+            $query = CustomerAssessment::query()
+                ->select('customer_assessments.*')
+                ->join('customers', 'customers.id', '=', 'customer_assessments.customer_id')
+                ->with('customer')
+                ->where('customer_assessments.ahp_session_id', $activeSession->id);
+
+            $this->applyLevel1Filters($query, $filters);
+            $query->orderBy('customer_assessments.rank', 'asc');
+
+            $totalFiltered = (clone $query)->count();
+            $maxPdfRows = 200;
+            $assessments = $query->take($maxPdfRows)->get();
+
+            $allAssessments = CustomerAssessment::where('ahp_session_id', $activeSession->id)->get();
+            $pdfFilename = 'laporan-spk-ahp-saw-kredit-b2b.pdf';
+        }
+
+        // Compute SAW extrema across the active session or selected history population for formula transparency
         $sawExtrema = [];
         foreach ($criteria as $criterion) {
             $scores = $allAssessments
@@ -406,7 +577,7 @@ class SpkDashboardController extends Controller
             'generatedAt' => now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB',
         ])->setPaper('a4', 'portrait');
 
-        return $pdf->download('laporan-spk-ahp-saw-kredit-b2b.pdf');
+        return $pdf->download($pdfFilename);
     }
 
     private function ensureInitialized(): array
@@ -587,6 +758,49 @@ class SpkDashboardController extends Controller
         }
     }
 
+    private function resolveSelectedHistory(Request $request): ?SpkCalculationHistory
+    {
+        $historyId = $request->query('history_id');
+        if ($historyId === null || $historyId === '' || ! is_numeric($historyId)) {
+            return null;
+        }
+
+        return SpkCalculationHistory::find((int) $historyId);
+    }
+
+    private function applyHistoryFilters($query, array $filters): void
+    {
+        if ($filters['search'] !== '') {
+            $term = '%' . $filters['search'] . '%';
+            $query->where(function ($sub) use ($term): void {
+                $sub->where('customer_code', 'like', $term)
+                    ->orWhere('customer_name', 'like', $term)
+                    ->orWhere('business_entity_name', 'like', $term)
+                    ->orWhere('pic', 'like', $term)
+                    ->orWhere('npwp', 'like', $term)
+                    ->orWhere('email', 'like', $term);
+            });
+        }
+
+        if (in_array($filters['top'], ['NET_30', 'NET_14', 'CBD'], true)) {
+            $query->where('recommended_top', $filters['top']);
+        }
+
+        foreach (['c1', 'c2', 'c3', 'c4', 'c5'] as $criterionKey) {
+            if ($filters[$criterionKey] !== '' && is_numeric($filters[$criterionKey])) {
+                $query->where("{$criterionKey}_score", (int) $filters[$criterionKey]);
+            }
+        }
+
+        if ($filters['policy_gap'] === 'upgrade_candidate') {
+            $query->whereRaw("UPPER(COALESCE(current_payment_term, '')) = 'CBD'")
+                ->whereIn('recommended_top', ['NET_30', 'NET_14']);
+        } elseif ($filters['policy_gap'] === 'risk_exposure') {
+            $query->whereRaw("UPPER(COALESCE(current_payment_term, '')) NOT IN ('', 'CBD', '0 DAYS')")
+                ->where('recommended_top', 'CBD');
+        }
+    }
+
     private function buildFilterBreadcrumbs(array $filters, Request $request): array
     {
         $breadcrumbs = [];
@@ -622,8 +836,8 @@ class SpkDashboardController extends Controller
     }
 
     private function buildUnderwritingNarrative(
-        Customer $customer,
-        CustomerAssessment $assessment,
+        object $customer,
+        object $assessment,
         array $criteriaDetails,
         array $thresholds
     ): array {

@@ -103,42 +103,44 @@
                     </span>
                 </a>
 
-                {{-- 03 Master & Konfigurasi --}}
-                <a href="{{ route('spk.master.index') }}"
-                   x-on:click="mobileSidebarOpen = false"
-                   title="03 Master & Konfigurasi SPK"
-                   class="group relative flex items-center gap-2.5 px-2.5 py-2 rounded-sm text-xs transition-colors border {{ request()->routeIs('spk.master.*') ? 'bg-sidebar-active border-[#9dc9a6] text-[#08261a] font-semibold' : 'border-transparent text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink font-medium' }}"
-                   :class="sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''">
-                    @if (request()->routeIs('spk.master.*'))
-                        <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-xs bg-[#0F4C3A]"></span>
-                    @endif
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5" />
-                    </svg>
-                    <span class="truncate" :class="sidebarCollapsed ? 'lg:hidden' : ''">
-                        <span class="font-mono-tabular text-[11px] opacity-75 mr-1">03</span>Master &amp; Konfigurasi
-                    </span>
-                </a>
+                {{-- 03 Master & Konfigurasi (Admin Only) --}}
+                @if (auth()->check() && auth()->user()->isAdmin())
+                    <a href="{{ route('spk.master.index') }}"
+                       x-on:click="mobileSidebarOpen = false"
+                       title="03 Master & Konfigurasi SPK"
+                       class="group relative flex items-center gap-2.5 px-2.5 py-2 rounded-sm text-xs transition-colors border {{ request()->routeIs('spk.master.*') ? 'bg-sidebar-active border-[#9dc9a6] text-[#08261a] font-semibold' : 'border-transparent text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink font-medium' }}"
+                       :class="sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''">
+                        @if (request()->routeIs('spk.master.*'))
+                            <span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-xs bg-[#0F4C3A]"></span>
+                        @endif
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5" />
+                        </svg>
+                        <span class="truncate" :class="sidebarCollapsed ? 'lg:hidden' : ''">
+                            <span class="font-mono-tabular text-[11px] opacity-75 mr-1">03</span>Master &amp; Konfigurasi
+                        </span>
+                    </a>
 
-                {{-- Sub-links under Master (visible when expanded) --}}
-                <div class="pl-7 pr-2 pt-1 space-y-0.5 text-[11px]"
-                     :class="sidebarCollapsed ? 'lg:hidden' : ''">
-                    <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
-                       x-on:click="mobileSidebarOpen = false"
-                       class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab', 'criteria') === 'criteria' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
-                        Kriteria Fleksibel
-                    </a>
-                    <a href="{{ route('spk.master.index', ['tab' => 'thresholds']) }}"
-                       x-on:click="mobileSidebarOpen = false"
-                       class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'thresholds' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
-                        Threshold ToP
-                    </a>
-                    <a href="{{ route('spk.master.index', ['tab' => 'customers']) }}"
-                       x-on:click="mobileSidebarOpen = false"
-                       class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'customers' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
-                        Master Pelanggan
-                    </a>
-                </div>
+                    {{-- Sub-links under Master (visible when expanded) --}}
+                    <div class="pl-7 pr-2 pt-1 space-y-0.5 text-[11px]"
+                         :class="sidebarCollapsed ? 'lg:hidden' : ''">
+                        <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
+                           x-on:click="mobileSidebarOpen = false"
+                           class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab', 'criteria') === 'criteria' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
+                            Kriteria Fleksibel
+                        </a>
+                        <a href="{{ route('spk.master.index', ['tab' => 'thresholds']) }}"
+                           x-on:click="mobileSidebarOpen = false"
+                           class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'thresholds' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
+                            Threshold ToP
+                        </a>
+                        <a href="{{ route('spk.master.index', ['tab' => 'customers']) }}"
+                           x-on:click="mobileSidebarOpen = false"
+                           class="block px-2 py-1 rounded-xs transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'customers' ? 'text-[#08261a] font-semibold bg-sidebar-hover' : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-hover/60' }}">
+                            Master Pelanggan
+                        </a>
+                    </div>
+                @endif
 
                 {{-- 04 What-If Analysis --}}
                 <a href="{{ route('spk.whatif') }}"
@@ -176,7 +178,12 @@
                             {{ $initials }}
                         </span>
                         <div class="min-w-0 flex-1" :class="sidebarCollapsed ? 'lg:hidden' : ''">
-                            <div class="text-xs font-semibold text-sidebar-ink truncate">{{ $userName }}</div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-sidebar-ink truncate">{{ $userName }}</span>
+                                <span class="px-1.5 py-0.5 text-[9px] font-mono-tabular uppercase rounded-xs border shrink-0 {{ auth()->user()->isAdmin() ? 'bg-[#0F4C3A] text-[#d1fae5] border-[#0F4C3A]' : 'bg-sky-50 text-sky-900 border-sky-300' }}">
+                                    {{ auth()->user()->roleLabel() }}
+                                </span>
+                            </div>
                             <div class="text-[10px] font-mono-tabular text-sidebar-muted truncate">{{ auth()->user()->email }}</div>
                         </div>
                     </div>

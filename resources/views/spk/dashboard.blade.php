@@ -16,7 +16,24 @@
     </div>
 @endsection
 
+@php
+    $isAdmin = auth()->check() && auth()->user()->isAdmin();
+@endphp
+
 @section('nav_actions')
+    @if ($isAdmin && ! $selectedHistory)
+        <button type="button"
+                onclick="window.dispatchEvent(new CustomEvent('open-history-modal'))"
+                class="px-2.5 py-1.5 text-xs font-semibold rounded-sm border border-emerald-300 bg-[#eef7ef] hover:bg-[#dff0e1] text-emerald-950 transition-colors cursor-pointer">
+            Simpan History
+        </button>
+    @elseif ($selectedHistory)
+        <a href="{{ route('spk.dashboard') }}"
+           class="px-2.5 py-1.5 text-xs font-semibold rounded-sm border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors">
+            Kembali ke Data Aktif
+        </a>
+    @endif
+
     <div x-data="{ exportOpen: false }"
          x-on:click.outside="exportOpen = false"
          x-on:keydown.escape.window="exportOpen = false"
@@ -57,11 +74,13 @@
         </div>
     </div>
 
-    <button type="button"
-            onclick="window.dispatchEvent(new CustomEvent('open-csv-modal'))"
-            class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
-        Impor / Sinkronkan CSV
-    </button>
+    @if ($isAdmin)
+        <button type="button"
+                onclick="window.dispatchEvent(new CustomEvent('open-csv-modal'))"
+                class="px-2.5 py-1.5 text-xs font-medium rounded-sm border border-hairline bg-surface hover:bg-subtle text-ink transition-colors cursor-pointer">
+            Impor / Sinkronkan CSV
+        </button>
+    @endif
 @endsection
 
 @section('content')
@@ -104,11 +123,13 @@
 
     $hasMatrixA = in_array('C1', $activeCodes, true);
     $hasMatrixB = in_array('C4', $activeCodes, true) && in_array('C5', $activeCodes, true);
+    $baseQuery = $selectedHistory ? ['history_id' => $selectedHistory->id] : [];
 @endphp
 
 <div x-data="spkDashboard()"
      x-on:keydown.window="handleGlobalKeydown($event)"
      x-on:open-csv-modal.window="csvModalOpen = true"
+     x-on:open-history-modal.window="historyModalOpen = true"
      class="space-y-5">
 
     @if (session('status'))
@@ -126,21 +147,76 @@
 
     {{-- LEVEL 0: EXECUTIVE PORTFOLIO OVERVIEW (MACRO LEVEL) --}}
     <section aria-label="Level 0 Executive Portfolio Overview" class="space-y-4">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <p class="text-[10px] font-semibold uppercase tracking-wider text-muted">Level 0 — Portfolio Macro Verdict</p>
                 <h1 class="text-lg font-bold tracking-tight text-ink">Ikhtisar Kelayakan Kredit Pelanggan B2B</h1>
             </div>
             <div class="text-xs text-muted flex flex-wrap items-center gap-3">
-                <span>Sesi AHP Aktif: <strong class="text-ink font-medium">{{ $activeSession->name }}</strong></span>
+                {{-- Inputan Pilih History Perhitungan Dashboard SAW --}}
+                <form method="GET" action="{{ route('spk.dashboard') }}" class="flex items-center gap-1.5">
+                    <label for="history_id_select" class="text-[11px] font-semibold uppercase tracking-wider text-muted whitespace-nowrap">
+                        History:
+                    </label>
+                    <select id="history_id_select"
+                            name="history_id"
+                            onchange="this.form.submit()"
+                            class="py-1 px-2.5 text-xs bg-surface border rounded-sm text-ink focus:outline-none focus:border-emerald-600 max-w-[310px] {{ $selectedHistory ? 'border-amber-400 bg-amber-50/40 font-medium' : 'border-hairline' }}">
+                        <option value="" @selected(! $selectedHistory)>Data Perhitungan Aktif (Live)</option>
+                        @foreach ($histories as $hist)
+                            <option value="{{ $hist->id }}" @selected($selectedHistory && (int) $selectedHistory->id === (int) $hist->id)>
+                                {{ $hist->name }} — {{ $hist->saved_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB ({{ $hist->total_customers }} entitas · CR {{ number_format($hist->cr, 4) }})
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
+
+                <span>Sesi AHP: <strong class="text-ink font-medium">{{ $activeSession->name }}</strong></span>
                 <a href="{{ route('spk.ahp.inspector') }}" class="underline decoration-zinc-300 hover:decoration-zinc-900 text-ink font-medium">
                     Inspeksi Bobot AHP &rarr;
                 </a>
-                <a href="{{ route('spk.master.index') }}" class="underline decoration-zinc-300 hover:decoration-zinc-900 text-ink font-medium">
-                    Master &amp; Konfigurasi &rarr;
-                </a>
+                @if ($isAdmin)
+                    <a href="{{ route('spk.master.index') }}" class="underline decoration-zinc-300 hover:decoration-zinc-900 text-ink font-medium">
+                        Master &amp; Konfigurasi &rarr;
+                    </a>
+                @endif
             </div>
         </div>
+
+        @if ($selectedHistory)
+            <div class="border border-amber-300 bg-amber-50/70 text-amber-950 px-3.5 py-2.5 rounded-sm text-xs flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                    <div class="font-semibold">
+                        Mode History Dashboard SAW: <span class="underline">{{ $selectedHistory->name }}</span>
+                        <span class="font-normal text-amber-800 ml-1">(Disimpan {{ $selectedHistory->saved_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB)</span>
+                    </div>
+                    <div class="text-[11px] text-amber-900">
+                        Menampilkan snapshot tersimpan khusus untuk Dashboard SAW (tidak mengubah data aktif di AHP Inspector / Master).
+                        @if ($selectedHistory->notes)
+                            <span class="ml-1">&middot; Catatan: <em>{{ $selectedHistory->notes }}</em></span>
+                        @endif
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a href="{{ route('spk.dashboard') }}"
+                       class="px-2.5 py-1 rounded-xs bg-white border border-amber-300 text-amber-950 hover:bg-amber-100 font-medium transition-colors">
+                        Kembali ke Data Aktif
+                    </a>
+                    @if ($isAdmin)
+                        <form method="POST"
+                              action="{{ route('spk.histories.destroy', $selectedHistory) }}"
+                              onsubmit="return confirm('Yakin ingin menghapus history perhitungan ini secara permanen?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit"
+                                    class="px-2.5 py-1 rounded-xs bg-rose-50 border border-rose-300 text-rose-800 hover:bg-rose-100 font-medium transition-colors cursor-pointer">
+                                Hapus History
+                            </button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+        @endif
 
         {{-- Compact 5-Column Structural Ribbon --}}
         <div class="bg-surface border border-hairline rounded-md grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
@@ -156,7 +232,7 @@
                 </div>
             </div>
 
-            <a href="{{ route('spk.dashboard', ['top' => 'NET_30']) }}"
+            <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['top' => 'NET_30'])) }}"
                class="p-3.5 flex flex-col justify-between hover:bg-emerald-50/40 transition-colors {{ $filters['top'] === 'NET_30' ? 'bg-emerald-50/60 ring-1 ring-inset ring-emerald-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-800">Layak Kredit · Net 30</span>
@@ -171,7 +247,7 @@
                 </div>
             </a>
 
-            <a href="{{ route('spk.dashboard', ['top' => 'NET_14']) }}"
+            <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['top' => 'NET_14'])) }}"
                class="p-3.5 flex flex-col justify-between hover:bg-amber-50/40 transition-colors {{ $filters['top'] === 'NET_14' ? 'bg-amber-50/60 ring-1 ring-inset ring-amber-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-800">Bersyarat · Net 14</span>
@@ -186,7 +262,7 @@
                 </div>
             </a>
 
-            <a href="{{ route('spk.dashboard', ['top' => 'CBD']) }}"
+            <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['top' => 'CBD'])) }}"
                class="p-3.5 flex flex-col justify-between hover:bg-rose-50/40 transition-colors {{ $filters['top'] === 'CBD' ? 'bg-rose-50/60 ring-1 ring-inset ring-rose-500' : '' }}">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-semibold uppercase tracking-wider text-rose-800">Wajib Tunai · CBD</span>
@@ -204,12 +280,12 @@
             <div class="p-3.5 flex flex-col justify-between">
                 <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">Audit Gap Kebijakan</div>
                 <div class="mt-1.5 space-y-1.5">
-                    <a href="{{ route('spk.dashboard', ['policy_gap' => 'upgrade_candidate']) }}"
+                    <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['policy_gap' => 'upgrade_candidate'])) }}"
                        class="flex items-center justify-between px-2 py-1 rounded-xs border text-[11px] transition-colors {{ $filters['policy_gap'] === 'upgrade_candidate' ? 'border-emerald-600 bg-emerald-50 text-emerald-900 font-semibold' : 'border-hairline hover:bg-subtle text-ink' }}">
                         <span>CBD &rarr; Layak Kredit</span>
                         <span class="font-mono-tabular font-semibold text-emerald-700">{{ number_format($macro['upgrade_candidates'], 0, ',', '.') }}</span>
                     </a>
-                    <a href="{{ route('spk.dashboard', ['policy_gap' => 'risk_exposure']) }}"
+                    <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['policy_gap' => 'risk_exposure'])) }}"
                        class="flex items-center justify-between px-2 py-1 rounded-xs border text-[11px] transition-colors {{ $filters['policy_gap'] === 'risk_exposure' ? 'border-rose-600 bg-rose-50 text-rose-900 font-semibold' : 'border-hairline hover:bg-subtle text-ink' }}">
                         <span>Tempo &rarr; SPK CBD</span>
                         <span class="font-mono-tabular font-semibold text-rose-700">{{ number_format($macro['risk_exposures'], 0, ',', '.') }}</span>
@@ -245,7 +321,7 @@
                                 @foreach ($matrices['entity_vs_top'] as $c1Score => $row)
                                     <tr class="hover:bg-zinc-50/70">
                                         <td class="px-3.5 py-2 font-medium text-ink">
-                                            <a href="{{ route('spk.dashboard', ['c1' => $c1Score]) }}" class="hover:underline flex items-center gap-2">
+                                            <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['c1' => $c1Score])) }}" class="hover:underline flex items-center gap-2">
                                                 <span class="font-mono-tabular text-[11px] px-1.5 py-0.5 bg-subtle border border-hairline rounded-xs text-muted">{{ $c1Score }}</span>
                                                 <span>{{ $row['label'] }}</span>
                                             </a>
@@ -260,7 +336,7 @@
                                             @endphp
                                             <td class="p-0 text-right border-l border-hairline">
                                                 @if ($cnt > 0)
-                                                    <a href="{{ route('spk.dashboard', ['c1' => $c1Score, 'top' => $topKey]) }}"
+                                                    <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['c1' => $c1Score, 'top' => $topKey])) }}"
                                                        class="block px-3 py-2 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
                                                         {{ number_format($cnt, 0, ',', '.') }}
                                                     </a>
@@ -306,7 +382,7 @@
                                     @foreach ($matrices['type_vs_fraud'] as $c4Score => $row)
                                         <tr class="hover:bg-zinc-50/70">
                                             <td class="px-3.5 py-2.5 font-medium text-ink">
-                                                <a href="{{ route('spk.dashboard', ['c4' => $c4Score]) }}" class="hover:underline">
+                                                <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['c4' => $c4Score])) }}" class="hover:underline">
                                                     {{ $row['label'] }}
                                                 </a>
                                             </td>
@@ -319,7 +395,7 @@
                                                         : 'text-zinc-300';
                                                 @endphp
                                                 <td class="p-0 text-right border-l border-hairline">
-                                                    <a href="{{ route('spk.dashboard', ['c4' => $c4Score, 'c5' => $c5Score]) }}"
+                                                    <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['c4' => $c4Score, 'c5' => $c5Score])) }}"
                                                        class="block px-3 py-2.5 font-mono-tabular transition-colors {{ $cellBg }} {{ $isActiveCell ? 'ring-2 ring-inset ring-zinc-950 font-semibold' : '' }}">
                                                         {{ number_format($cnt, 0, ',', '.') }}
                                                     </a>
@@ -383,7 +459,7 @@
                             <span class="font-mono-tabular text-[10px] opacity-80">&times;</span>
                         </a>
                     @endforeach
-                    <a href="{{ route('spk.dashboard') }}" class="ml-1 text-[11px] text-muted hover:text-ink underline">
+                    <a href="{{ route('spk.dashboard', $baseQuery) }}" class="ml-1 text-[11px] text-muted hover:text-ink underline">
                         Reset Filter
                     </a>
                 @endif
@@ -424,6 +500,9 @@
 
         {{-- Unified Page-Level Filter Toolbar --}}
         <form method="GET" action="{{ route('spk.dashboard') }}" class="px-4 py-2.5 border-b border-hairline bg-surface flex flex-wrap items-center gap-2 text-xs">
+            @if ($selectedHistory)
+                <input type="hidden" name="history_id" value="{{ $selectedHistory->id }}">
+            @endif
             <div class="relative flex-1 min-w-[220px]">
                 <input type="text"
                        name="search"
@@ -603,7 +682,7 @@
                         <tr>
                             <td colspan="{{ 7 + $criteria->count() }}" class="px-4 py-10 text-center text-xs text-muted">
                                 Tidak ada pelanggan yang cocok dengan kriteria filter drilldown saat ini.
-                                <a href="{{ route('spk.dashboard') }}" class="underline text-ink ml-1">Reset semua filter</a>
+                                <a href="{{ route('spk.dashboard', $baseQuery) }}" class="underline text-ink ml-1">Reset semua filter</a>
                             </td>
                         </tr>
                     @endforelse
@@ -996,8 +1075,9 @@
         </div>
     </div>
 
-    {{-- CSV IMPORT / RE-SYNC MODAL --}}
-    <div x-show="csvModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    @if ($isAdmin)
+        {{-- CSV IMPORT / RE-SYNC MODAL --}}
+        <div x-show="csvModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-zinc-950/30" x-on:click="csvModalOpen = false"></div>
         <div class="relative z-10 w-full max-w-lg bg-surface border border-hairline rounded-md overflow-hidden">
             <div class="px-4 py-3 border-b border-hairline flex items-center justify-between">
@@ -1054,17 +1134,81 @@
             </form>
         </div>
     </div>
+
+    {{-- SAVE CALCULATION HISTORY MODAL --}}
+    <div x-show="historyModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-zinc-950/30" x-on:click="historyModalOpen = false"></div>
+        <div class="relative z-10 w-full max-w-lg bg-surface border border-hairline rounded-md overflow-hidden">
+            <div class="px-4 py-3 border-b border-hairline flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-muted">Snapshot Database</span>
+                    <h3 class="text-sm font-bold text-ink">Simpan History Perhitungan AHP &amp; SAW</h3>
+                </div>
+                <button type="button" x-on:click="historyModalOpen = false" class="px-2 py-1 text-xs font-mono-tabular border border-hairline rounded-xs hover:bg-subtle cursor-pointer">ESC</button>
+            </div>
+            <form method="POST" action="{{ route('spk.histories.store') }}" class="p-4 space-y-4 text-xs">
+                @csrf
+                <div class="p-3 rounded-sm border border-emerald-200 bg-[#eef7ef]/70 text-emerald-950 space-y-1">
+                    <div class="font-semibold">Ringkasan Snapshot Saat Ini:</div>
+                    <div class="font-mono-tabular text-[11px] flex flex-wrap gap-x-3 gap-y-1">
+                        <span>Sesi AHP: <strong>{{ $activeSession->name }}</strong></span>
+                        <span>CR: <strong>{{ number_format($activeSession->cr, 4) }}</strong></span>
+                        <span>Kriteria: <strong>{{ $criteria->count() }}</strong></span>
+                        <span>Populasi: <strong>{{ number_format($macro['total'], 0, ',', '.') }}</strong></span>
+                    </div>
+                    <div class="font-mono-tabular text-[11px] text-emerald-900">
+                        NET_30: <strong>{{ $macro['net_30'] }}</strong> &middot;
+                        NET_14: <strong>{{ $macro['net_14'] }}</strong> &middot;
+                        CBD: <strong>{{ $macro['cbd'] }}</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="history_name" class="block font-medium text-ink mb-1">Nama History Perhitungan <span class="text-rose-600">*</span></label>
+                    <input id="history_name"
+                           type="text"
+                           name="name"
+                           required
+                           maxlength="150"
+                           value="Snapshot AHP-SAW — {{ now('Asia/Jakarta')->format('d/m/Y H:i') }} WIB"
+                           class="w-full px-3 py-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-emerald-700">
+                </div>
+
+                <div>
+                    <label for="history_notes" class="block font-medium text-ink mb-1">Catatan (Opsional)</label>
+                    <textarea id="history_notes"
+                              name="notes"
+                              rows="2"
+                              maxlength="500"
+                              placeholder="Misal: Evaluasi setelah penyesuaian bobot legalitas atau batch CSV baru..."
+                              class="w-full px-3 py-2 text-xs bg-canvas border border-hairline rounded-sm focus:outline-none focus:border-emerald-700"></textarea>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-hairline">
+                    <button type="button" x-on:click="historyModalOpen = false" class="px-3 py-1.5 border border-hairline rounded-sm text-muted hover:text-ink cursor-pointer">Batal</button>
+                    <button type="submit" class="px-3 py-1.5 bg-[#eef7ef] text-emerald-950 border border-emerald-300 rounded-sm font-semibold hover:bg-[#dff0e1] cursor-pointer">Simpan ke Database</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 </div>
 
 <script>
     window.__SPK_PAGE_CUSTOMERS__ = @js($pageCustomersPayload);
     window.__SPK_CRITERIA__ = @js($criteriaPayload);
+    window.__SPK_DOSSIER_URL_TEMPLATE__ = @js(
+        $selectedHistory
+            ? route('spk.histories.dossier', ['history' => $selectedHistory->id, 'item' => '__ID__'])
+            : route('spk.customers.dossier', ['customer' => '__ID__'])
+    );
 
     function spkDashboard() {
         return {
             matrixMode: 'raw',
             criteriaMeta: window.__SPK_CRITERIA__ || [],
             pageCustomers: window.__SPK_PAGE_CUSTOMERS__ || [],
+            dossierUrlTemplate: window.__SPK_DOSSIER_URL_TEMPLATE__ || '/customers/__ID__/dossier',
             dossierOpen: false,
             dossierLoading: false,
             dossierError: null,
@@ -1075,12 +1219,14 @@
             compareList: [],
             compareModalOpen: false,
             csvModalOpen: false,
+            historyModalOpen: false,
 
             handleGlobalKeydown(e) {
                 if (e.key === 'Escape') {
                     this.dossierOpen = false;
                     this.compareModalOpen = false;
                     this.csvModalOpen = false;
+                    this.historyModalOpen = false;
                     return;
                 }
                 if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
@@ -1098,7 +1244,8 @@
                 this.expandAllCriteria = false;
 
                 try {
-                    const response = await fetch(`/customers/${customerId}/dossier`, {
+                    const url = this.dossierUrlTemplate.replace('__ID__', customerId);
+                    const response = await fetch(url, {
                         headers: { 'Accept': 'application/json' }
                     });
                     if (!response.ok) {

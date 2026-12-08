@@ -30,6 +30,7 @@ class RegisteredUserController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'role' => User::ROLE_MANAGER,
         ]);
 
         Auth::login($user);

@@ -15,11 +15,30 @@ class DatabaseSeeder extends Seeder
         $adminName = trim((string) env('SEED_ADMIN_NAME', 'Analis Kredit B2B')) ?: 'Analis Kredit B2B';
 
         if ($adminEmail !== '' && $adminPassword !== '') {
-            User::firstOrCreate(
+            $adminUser = User::firstOrCreate(
                 ['email' => $adminEmail],
                 [
                     'name' => $adminName,
                     'password' => Hash::make($adminPassword),
+                    'role' => User::ROLE_ADMIN,
+                ]
+            );
+            if ($adminUser->role !== User::ROLE_ADMIN) {
+                $adminUser->update(['role' => User::ROLE_ADMIN]);
+            }
+        }
+
+        $managerEmail = trim((string) env('SEED_MANAGER_EMAIL', ''));
+        $managerPassword = (string) env('SEED_MANAGER_PASSWORD', '');
+        $managerName = trim((string) env('SEED_MANAGER_NAME', 'Manager Kredit B2B')) ?: 'Manager Kredit B2B';
+
+        if ($managerEmail !== '' && $managerPassword !== '') {
+            User::firstOrCreate(
+                ['email' => $managerEmail],
+                [
+                    'name' => $managerName,
+                    'password' => Hash::make($managerPassword),
+                    'role' => User::ROLE_MANAGER,
                 ]
             );
         }

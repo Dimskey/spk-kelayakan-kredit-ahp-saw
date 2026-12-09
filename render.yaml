@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: spk-kredit-ahp-saw
+    runtime: docker
+    plan: free
+    healthCheckPath: /up
+    envVars:
+      - key: APP_NAME
+        value: "SPK Kredit B2B (AHP-SAW)"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        generateValue: true
+      - key: DB_CONNECTION
+        value: sqlite
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: SPK_DEFAULT_CSV
+        value: Asets/Customer_50_Variatif.csv
+      - key: SEED_ADMIN_NAME
+        value: "Analis Kredit B2B"
+      - key: SEED_ADMIN_EMAIL
+        value: admin@spk.test
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_MANAGER_NAME
+        value: "Manager Kredit B2B"
+      - key: SEED_MANAGER_EMAIL
+        value: manager@spk.test
+      - key: SEED_MANAGER_PASSWORD
+        sync: false

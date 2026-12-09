@@ -130,3 +130,30 @@ Cakupan pengujian meliputi:
 - `tests/Feature/SpkMasterAndFlexibleCriteriaTest.php` — uji CRUD kriteria fleksibel, pengaturan threshold ToP, dan sinkronisasi matriks AHP dinamis.
 - `tests/Feature/WhatIfAnalysisTest.php` — uji halaman dan endpoint simulasi *What-If Analysis*.
 - `tests/Feature/SpkDatabaseSeederTest.php` — uji integrasi seeder kriteria, sesi AHP, dan relasi model Eloquent.
+
+---
+
+## 6. Panduan Deploy Gratis di Render (Docker + SQLite)
+Repositori ini sudah dilengkapi `Dockerfile`, `docker/entrypoint.sh`, `.dockerignore`, dan `render.yaml` sehingga dapat langsung di-deploy gratis ke **Render** tanpa kartu kredit menggunakan database **SQLite**.
+
+1. **Push seluruh perubahan ke GitHub** (`Dockerfile`, `docker/entrypoint.sh`, `.dockerignore`, `render.yaml`, dll.).
+2. **Buat Web Service di Render** ([dashboard.render.com](https://dashboard.render.com)):
+   - Pilih **New +** $\to$ **Web Service** (atau **Blueprint** jika ingin membaca `render.yaml` otomatis).
+   - Hubungkan repositori GitHub `spk-kelayakan-kredit-ahp-saw`.
+   - Pada kolom **Name**, isi nama link website yang diinginkan (contoh: `spk-kredit-ahp-saw` $\to$ URL menjadi `https://spk-kredit-ahp-saw.onrender.com`).
+   - Pastikan **Language / Runtime** = **Docker** dan **Instance Type** = **Free**.
+3. **Isi Environment Variables** (bila membuat Web Service manual, atau lengkapi variabel `sync: false` dari Blueprint):
+   - `APP_ENV` = `production`
+   - `APP_DEBUG` = `false`
+   - `APP_KEY` = *(klik **Generate** di Render, atau salin dari `php artisan key:generate --show`)*
+   - `APP_URL` = `https://<nama-service-anda>.onrender.com`
+   - `DB_CONNECTION` = `sqlite`
+   - `SESSION_DRIVER` = `database`
+   - `CACHE_STORE` = `database`
+   - `LOG_CHANNEL` = `stderr`
+   - `SPK_DEFAULT_CSV` = `Asets/Customer_50_Variatif.csv` *(atau `Asets/Customer (3).csv` untuk 2.153 baris penuh)*
+   - `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` *(akun Admin)*
+   - `SEED_MANAGER_NAME`, `SEED_MANAGER_EMAIL`, `SEED_MANAGER_PASSWORD` *(akun Manager)*
+4. **Deploy**:
+   - Saat container menyala, `docker/entrypoint.sh` otomatis membuat `database/database.sqlite`, menjalankan `php artisan migrate --force`, `php artisan db:seed --force`, dan mengimpor CSV awal bila tabel `customers` masih kosong.
+   - *(Catatan Free Tier Render: karena disk bersifat ephemeral, data baru yang dibuat setelah deploy akan kembali ke kondisi awal seeder + CSV setiap kali server sleep/redeploy.)*

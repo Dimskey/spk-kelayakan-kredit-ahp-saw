@@ -84,7 +84,7 @@ class WhatIfAnalysisTest extends TestCase
         $response = $this->actingAs($user)->get('/what-if-analysis');
 
         $response->assertStatus(200);
-        $response->assertSee('Simulasi Sensitivitas &amp; Skenario Kredit B2B', false);
+        $response->assertSee('Simulasi Skenario &amp; Sensitivitas Kredit', false);
         $response->assertSee('C-2001');
         $response->assertSee('C-2002');
     }

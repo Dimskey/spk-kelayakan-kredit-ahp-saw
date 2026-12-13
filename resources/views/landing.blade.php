@@ -41,12 +41,8 @@
                     </a>
                 @else
                     <a href="{{ route('login') }}"
-                       class="px-3.5 py-2 rounded-sm border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-subtle transition-colors">
-                        Masuk
-                    </a>
-                    <a href="{{ route('register') }}"
-                       class="px-4 py-2 rounded-sm bg-zinc-950 text-white text-xs font-semibold hover:bg-zinc-800 transition-colors">
-                        Daftar Akun
+                       class="px-4 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 transition-colors">
+                        Masuk ke Sistem
                     </a>
                 @endauth
             </div>
@@ -83,11 +79,8 @@
                         Buka Dashboard
                     </a>
                 @else
-                    <a href="{{ route('login') }}" class="flex-1 text-center py-2.5 rounded-sm border border-hairline bg-canvas text-ink font-semibold">
-                        Masuk
-                    </a>
-                    <a href="{{ route('register') }}" class="flex-1 text-center py-2.5 rounded-sm bg-zinc-950 text-white font-semibold">
-                        Daftar Akun
+                    <a href="{{ route('login') }}" class="flex-1 text-center py-2.5 rounded-lg bg-blue-700 text-white font-semibold">
+                        Masuk ke Sistem
                     </a>
                 @endauth
             </div>
@@ -130,9 +123,9 @@
                                 </svg>
                             </a>
                         @else
-                            <a href="{{ route('register') }}"
-                               class="px-5 py-3 rounded-sm bg-zinc-950 text-white text-sm font-semibold hover:bg-zinc-800 transition-all hover:-translate-y-0.5 inline-flex items-center gap-2">
-                                <span>Mulai Analisis Gratis</span>
+                            <a href="{{ route('login') }}"
+                               class="px-5 py-3 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-all hover:-translate-y-0.5 inline-flex items-center gap-2">
+                                <span>Masuk ke Sistem</span>
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
                                 </svg>
@@ -728,24 +721,20 @@
                         Mulai Evaluasi Kelayakan Kredit B2B Sekarang
                     </h2>
                     <p class="text-sm text-zinc-700 leading-relaxed">
-                        Masuk menggunakan akun analis Anda atau daftarkan akun baru untuk mengakses dashboard portofolio dan AHP Inspector.
+                        Masuk menggunakan akun yang telah terdaftar untuk mengakses dashboard portofolio dan AHP Inspector.
                     </p>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-center gap-3 shrink-0">
                     @auth
                         <a href="{{ route('spk.dashboard') }}"
-                           class="px-6 py-3 rounded-sm bg-zinc-950 text-white text-sm font-semibold hover:bg-zinc-800 transition-colors">
+                           class="px-6 py-3 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors">
                             Buka Dashboard
                         </a>
                     @else
                         <a href="{{ route('login') }}"
-                           class="px-6 py-3 rounded-sm border border-zinc-950/20 bg-white text-ink text-sm font-semibold hover:bg-canvas transition-colors">
+                           class="px-6 py-3 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors">
                             Masuk ke Sistem
-                        </a>
-                        <a href="{{ route('register') }}"
-                           class="px-6 py-3 rounded-sm bg-zinc-950 text-white text-sm font-semibold hover:bg-zinc-800 transition-colors">
-                            Daftar Akun Analis
                         </a>
                     @endauth
                 </div>

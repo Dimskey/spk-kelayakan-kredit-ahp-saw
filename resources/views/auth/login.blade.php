@@ -82,14 +82,13 @@
             </p>
 
             <button type="submit"
-                    class="w-full py-2.5 px-4 rounded-sm bg-zinc-950 text-white text-sm font-semibold hover:bg-zinc-800 transition-colors cursor-pointer">
+                    class="w-full py-2.5 px-4 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors cursor-pointer">
                 Masuk
             </button>
         </form>
 
-        <p class="mt-6 pt-5 border-t border-hairline text-center text-xs text-muted">
-            Belum memiliki akun?
-            <a href="{{ route('register') }}" class="font-semibold text-emerald-700 hover:underline">Daftar sekarang</a>
+        <p class="mt-6 pt-5 border-t border-slate-200 text-center text-xs text-slate-500">
+            Akun analis &amp; manager dikelola langsung oleh administrator sistem.
         </p>
     </div>
 @endsection

@@ -34,29 +34,25 @@ class AuthenticationTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Masuk ke Sistem');
-        $response->assertSee('Daftar sekarang');
+        $response->assertDontSee('Daftar sekarang');
     }
 
-    public function test_register_screen_can_be_rendered(): void
+    public function test_register_screen_is_disabled(): void
     {
-        $response = $this->get('/register');
-
-        $response->assertStatus(200);
-        $response->assertSee('Buat Akun Analis');
-        $response->assertSee('Masuk di sini');
+        $this->get('/register')->assertStatus(404);
     }
 
     public function test_database_seeder_does_not_create_hardcoded_admin_user_without_env(): void
     {
-        $prevEmail = $_ENV['SEED_ADMIN_EMAIL'] ?? null;
-        $prevPass = $_ENV['SEED_ADMIN_PASSWORD'] ?? null;
+        $keys = ['SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'SEED_MANAGER_EMAIL', 'SEED_MANAGER_PASSWORD'];
+        $previous = [];
 
-        putenv('SEED_ADMIN_EMAIL=');
-        putenv('SEED_ADMIN_PASSWORD=');
-        $_ENV['SEED_ADMIN_EMAIL'] = '';
-        $_ENV['SEED_ADMIN_PASSWORD'] = '';
-        $_SERVER['SEED_ADMIN_EMAIL'] = '';
-        $_SERVER['SEED_ADMIN_PASSWORD'] = '';
+        foreach ($keys as $key) {
+            $previous[$key] = $_ENV[$key] ?? null;
+            putenv("{$key}=");
+            $_ENV[$key] = '';
+            $_SERVER[$key] = '';
+        }
 
         try {
             $this->seed(DatabaseSeeder::class);
@@ -64,20 +60,17 @@ class AuthenticationTest extends TestCase
             $this->assertSame(0, User::count());
             $this->assertDatabaseMissing('users', ['email' => 'admin@spk.test']);
         } finally {
-            if ($prevEmail !== null) {
-                putenv("SEED_ADMIN_EMAIL={$prevEmail}");
-                $_ENV['SEED_ADMIN_EMAIL'] = $prevEmail;
-                $_SERVER['SEED_ADMIN_EMAIL'] = $prevEmail;
-            }
-            if ($prevPass !== null) {
-                putenv("SEED_ADMIN_PASSWORD={$prevPass}");
-                $_ENV['SEED_ADMIN_PASSWORD'] = $prevPass;
-                $_SERVER['SEED_ADMIN_PASSWORD'] = $prevPass;
+            foreach ($keys as $key) {
+                if ($previous[$key] !== null) {
+                    putenv("{$key}={$previous[$key]}");
+                    $_ENV[$key] = $previous[$key];
+                    $_SERVER[$key] = $previous[$key];
+                }
             }
         }
     }
 
-    public function test_new_users_can_register(): void
+    public function test_new_users_cannot_register_via_public_endpoint(): void
     {
         $response = $this->post('/register', [
             'name' => 'Budi Analis',
@@ -86,20 +79,19 @@ class AuthenticationTest extends TestCase
             'password_confirmation' => 'password123',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('spk.dashboard'));
+        $this->assertGuest();
+        $response->assertStatus(404);
 
-        $this->assertDatabaseHas('users', [
-            'name' => 'Budi Analis',
+        $this->assertDatabaseMissing('users', [
             'email' => 'budi@spk.test',
         ]);
     }
 
-    public function test_registration_requires_unique_email_and_matching_password(): void
+    public function test_public_registration_rejects_disabled_post_even_with_existing_email(): void
     {
         User::factory()->create(['email' => 'existing@spk.test']);
 
-        $response = $this->from('/register')->post('/register', [
+        $response = $this->post('/register', [
             'name' => 'Duplikat',
             'email' => 'existing@spk.test',
             'password' => 'password123',
@@ -107,8 +99,7 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertGuest();
-        $response->assertRedirect('/register');
-        $response->assertSessionHasErrors(['email', 'password']);
+        $response->assertStatus(404);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

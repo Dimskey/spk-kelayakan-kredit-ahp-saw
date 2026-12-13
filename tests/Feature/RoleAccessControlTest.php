@@ -53,19 +53,19 @@ class RoleAccessControlTest extends TestCase
         return [$admin, $customer, $history, $item];
     }
 
-    public function test_public_registration_assigns_manager_role_by_default(): void
+    public function test_public_registration_is_disabled(): void
     {
-        $response = $this->post('/register', [
+        $this->get('/register')->assertStatus(404);
+
+        $this->post('/register', [
             'name' => 'Manager Baru',
             'email' => 'newmanager@spk.test',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-        ]);
+        ])->assertStatus(404);
 
-        $response->assertRedirect(route('spk.dashboard'));
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseMissing('users', [
             'email' => 'newmanager@spk.test',
-            'role' => User::ROLE_MANAGER,
         ]);
     }
 

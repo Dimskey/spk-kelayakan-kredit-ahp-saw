@@ -9,21 +9,26 @@
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    /* Swiss Paper Light Mode Structural Tokens */
-    --color-canvas: #fafafa;
+    /* Clean Minimalist Corporate Theme Tokens */
+    --color-canvas: #f8fafc;
     --color-surface: #ffffff;
-    --color-subtle: #f4f4f5;
-    --color-hairline: #e4e4e7;
-    --color-ink: #09090b;
-    --color-muted: #52525b;
+    --color-subtle: #f1f5f9;
+    --color-hairline: #e2e8f0;
+    --color-ink: #0f172a;
+    --color-muted: #475569;
 
-    /* Botanical Sage Left Sidebar Tokens */
-    --color-sidebar-bg: #e6f3e8;
-    --color-sidebar-border: #c5dec9;
-    --color-sidebar-hover: #d8ecdc;
-    --color-sidebar-active: #cbe6d0;
-    --color-sidebar-ink: #0d2e21;
-    --color-sidebar-muted: #3b6050;
+    /* Corporate Left Sidebar & Primary Blue Tokens */
+    --color-sidebar-bg: #ffffff;
+    --color-sidebar-border: #e2e8f0;
+    --color-sidebar-hover: #f1f5f9;
+    --color-sidebar-active: #eff6ff;
+    --color-sidebar-ink: #0f172a;
+    --color-sidebar-muted: #475569;
+
+    --color-corp-primary: #1d4ed8;
+    --color-corp-primary-hover: #1e40af;
+    --color-corp-tint: #eff6ff;
+    --color-corp-border: #bfdbfe;
 
     /* Semantic Credit Decision Tokens */
     --color-net30-text: #047857;
@@ -38,11 +43,11 @@
     --color-cbd-bg: #fff1f2;
     --color-cbd-border: #fecdd3;
 
-    /* Editorial Mint Showcase Tokens */
-    --color-mint-canvas: #eef7ef;
-    --color-mint-fill: #93d09f;
-    --color-mint-soft: #b7e4bd;
-    --color-mint-stroke: #9ad1a2;
+    /* Editorial Mint Showcase Tokens (preserved for landing/auth compatibility) */
+    --color-mint-canvas: #f1f5f9;
+    --color-mint-fill: #93c5fd;
+    --color-mint-soft: #bfdbfe;
+    --color-mint-stroke: #60a5fa;
 }
 
 @layer base {
@@ -149,12 +154,12 @@
     transform: translateY(0);
 }
 
-/* Swiss Editorial Range Slider */
+/* Corporate Range Slider */
 .swiss-range {
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 6px;
+    height: 7px;
     background: var(--color-subtle);
     border: 1px solid var(--color-hairline);
     border-radius: 9999px;
@@ -168,24 +173,24 @@
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: var(--color-ink);
-    border: 2px solid var(--color-mint-soft);
-    box-shadow: 0 1px 3px rgba(9, 9, 11, 0.25);
+    background: #1d4ed8;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
     transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
 .swiss-range::-webkit-slider-thumb:hover {
     transform: scale(1.12);
-    background: #047857;
+    background: #1e40af;
 }
 
 .swiss-range::-moz-range-thumb {
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: var(--color-ink);
-    border: 2px solid var(--color-mint-soft);
-    box-shadow: 0 1px 3px rgba(9, 9, 11, 0.25);
+    background: #1d4ed8;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
     transition: transform 0.15s ease, background-color 0.15s ease;
 }
 

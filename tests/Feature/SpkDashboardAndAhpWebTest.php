@@ -82,7 +82,7 @@ class SpkDashboardAndAhpWebTest extends TestCase
         $response = $this->get('/dashboard');
 
         $response->assertStatus(200);
-        $response->assertSee('Ikhtisar Kelayakan Kredit Pelanggan B2B');
+        $response->assertSee('Dashboard Kelayakan Kredit Pelanggan B2B');
         $response->assertSee('PT PRIMA MITRA SEJAHTERA');
         $response->assertSee('TOKO MAJU MANDIRI');
         $response->assertSee('C-1001');
@@ -144,7 +144,7 @@ class SpkDashboardAndAhpWebTest extends TestCase
 
         $inspectorPage = $this->get(route('spk.ahp.inspector'));
         $inspectorPage->assertStatus(200);
-        $inspectorPage->assertSee('AHP Calculation');
+        $inspectorPage->assertSee('Pembobotan Metode AHP');
 
         $ahpService = app(AhpCalculatorService::class);
 

@@ -10,37 +10,36 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $adminEmail = trim((string) env('SEED_ADMIN_EMAIL', ''));
-        $adminPassword = (string) env('SEED_ADMIN_PASSWORD', '');
+        $adminEmail = strtolower(trim((string) env('SEED_ADMIN_EMAIL', 'admin@mail.com'))) ?: 'admin@mail.com';
+        $adminPassword = (string) env('SEED_ADMIN_PASSWORD', 'password123') ?: 'password123';
         $adminName = trim((string) env('SEED_ADMIN_NAME', 'Analis Kredit B2B')) ?: 'Analis Kredit B2B';
 
-        if ($adminEmail !== '' && $adminPassword !== '') {
-            $adminUser = User::firstOrCreate(
-                ['email' => $adminEmail],
-                [
-                    'name' => $adminName,
-                    'password' => Hash::make($adminPassword),
-                    'role' => User::ROLE_ADMIN,
-                ]
-            );
-            if ($adminUser->role !== User::ROLE_ADMIN) {
-                $adminUser->update(['role' => User::ROLE_ADMIN]);
-            }
+        $adminUser = User::firstOrCreate(
+            ['email' => $adminEmail],
+            [
+                'name' => $adminName,
+                'password' => Hash::make($adminPassword),
+                'role' => User::ROLE_ADMIN,
+            ]
+        );
+        if ($adminUser->role !== User::ROLE_ADMIN) {
+            $adminUser->update(['role' => User::ROLE_ADMIN]);
         }
 
-        $managerEmail = trim((string) env('SEED_MANAGER_EMAIL', ''));
-        $managerPassword = (string) env('SEED_MANAGER_PASSWORD', '');
+        $managerEmail = strtolower(trim((string) env('SEED_MANAGER_EMAIL', 'manager@spk.test'))) ?: 'manager@mail.com';
+        $managerPassword = (string) env('SEED_MANAGER_PASSWORD', 'password') ?: 'password123';
         $managerName = trim((string) env('SEED_MANAGER_NAME', 'Manager Kredit B2B')) ?: 'Manager Kredit B2B';
 
-        if ($managerEmail !== '' && $managerPassword !== '') {
-            User::firstOrCreate(
-                ['email' => $managerEmail],
-                [
-                    'name' => $managerName,
-                    'password' => Hash::make($managerPassword),
-                    'role' => User::ROLE_MANAGER,
-                ]
-            );
+        $managerUser = User::firstOrCreate(
+            ['email' => $managerEmail],
+            [
+                'name' => $managerName,
+                'password' => Hash::make($managerPassword),
+                'role' => User::ROLE_MANAGER,
+            ]
+        );
+        if ($managerUser->role !== User::ROLE_MANAGER) {
+            $managerUser->update(['role' => User::ROLE_MANAGER]);
         }
 
         $this->call([

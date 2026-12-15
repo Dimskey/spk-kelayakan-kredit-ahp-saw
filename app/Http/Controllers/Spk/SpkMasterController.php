@@ -7,6 +7,7 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\SpkSetting;
+use App\Models\User;
 use App\Services\Spk\CriteriaScoringRuleEngine;
 use App\Services\Spk\SawCalculatorService;
 use App\Services\Spk\SpkAssessmentOrchestratorService;
@@ -15,7 +16,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -69,7 +72,7 @@ class SpkMasterController extends Controller
         }
 
         $activeTab = (string) $request->query('tab', 'criteria');
-        if (! in_array($activeTab, ['criteria', 'thresholds', 'customers'], true)) {
+        if (! in_array($activeTab, ['criteria', 'thresholds', 'customers', 'users'], true)) {
             $activeTab = 'criteria';
         }
 
@@ -97,6 +100,31 @@ class SpkMasterController extends Controller
         $customers = $customersQuery->paginate(15)->withQueryString();
         $sampleCustomers = Customer::orderBy('id')->take(12)->get(['id', 'customer_code', 'customer_name']);
 
+        $userSearch = trim((string) $request->query('user_search', ''));
+        $userRoleFilter = (string) $request->query('user_role', '');
+        if (! in_array($userRoleFilter, [User::ROLE_ADMIN, User::ROLE_MANAGER], true)) {
+            $userRoleFilter = '';
+        }
+
+        $usersQuery = User::query()->orderBy('id');
+        if ($userSearch !== '') {
+            $userTerm = '%' . $userSearch . '%';
+            $usersQuery->where(function ($sub) use ($userTerm): void {
+                $sub->where('name', 'like', $userTerm)
+                    ->orWhere('email', 'like', $userTerm);
+            });
+        }
+        if ($userRoleFilter !== '') {
+            $usersQuery->where('role', $userRoleFilter);
+        }
+
+        $users = $usersQuery->paginate(15, ['*'], 'users_page')->withQueryString();
+        $userStats = [
+            'total' => User::count(),
+            'admin' => User::where('role', User::ROLE_ADMIN)->count(),
+            'manager' => User::where('role', User::ROLE_MANAGER)->count(),
+        ];
+
         $availableColumns = self::STANDARD_CSV_COLUMNS;
         $sampleWithPayload = Customer::whereNotNull('raw_payload')->first();
         if ($sampleWithPayload && is_array($sampleWithPayload->raw_payload)) {
@@ -120,6 +148,11 @@ class SpkMasterController extends Controller
             'availableColumns' => $availableColumns,
             'criterionTypes' => Criterion::TYPES,
             'ruleTypes' => Criterion::RULE_TYPES,
+            'users' => $users,
+            'userSearch' => $userSearch,
+            'userRoleFilter' => $userRoleFilter,
+            'userStats' => $userStats,
+            'userRoles' => [User::ROLE_ADMIN, User::ROLE_MANAGER],
         ]);
     }
 
@@ -537,6 +570,95 @@ class SpkMasterController extends Controller
             'current_payment_term' => ['nullable', 'string', 'max:60'],
             'status' => ['nullable', 'string', 'max:60'],
         ]);
+    }
+
+    public function storeUser(Request $request): RedirectResponse
+    {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+        ]);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
+            'role' => ['required', Rule::in([User::ROLE_ADMIN, User::ROLE_MANAGER])],
+            'password' => ['required', 'confirmed', Password::min(8)],
+        ]);
+
+        $user = User::create([
+            'name' => trim($validated['name']),
+            'email' => $validated['email'],
+            'role' => $validated['role'],
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return redirect()
+            ->route('spk.master.index', ['tab' => 'users'])
+            ->with('status', "Akun {$user->name} ({$user->roleLabel()}) berhasil ditambahkan.");
+    }
+
+    public function updateUser(Request $request, User $user): RedirectResponse
+    {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+        ]);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'role' => ['required', Rule::in([User::ROLE_ADMIN, User::ROLE_MANAGER])],
+            'password' => ['nullable', 'confirmed', Password::min(8)],
+        ]);
+
+        if ($user->isAdmin() && $validated['role'] !== User::ROLE_ADMIN) {
+            $otherAdminExists = User::where('role', User::ROLE_ADMIN)
+                ->where('id', '!=', $user->id)
+                ->exists();
+
+            if (! $otherAdminExists) {
+                return redirect()
+                    ->route('spk.master.index', ['tab' => 'users'])
+                    ->with('error', 'Role tidak dapat diturunkan karena harus ada minimal satu akun Admin.');
+            }
+        }
+
+        $payload = [
+            'name' => trim($validated['name']),
+            'email' => $validated['email'],
+            'role' => $validated['role'],
+        ];
+
+        if (! empty($validated['password'])) {
+            $payload['password'] = Hash::make($validated['password']);
+        }
+
+        $user->update($payload);
+
+        return redirect()
+            ->route('spk.master.index', ['tab' => 'users'])
+            ->with('status', "Data akun {$user->name} ({$user->roleLabel()}) berhasil diperbarui.");
+    }
+
+    public function destroyUser(Request $request, User $user): RedirectResponse
+    {
+        if ($request->user()?->id === $user->id) {
+            return redirect()
+                ->route('spk.master.index', ['tab' => 'users'])
+                ->with('error', 'Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif.');
+        }
+
+        if ($user->isAdmin() && User::where('role', User::ROLE_ADMIN)->where('id', '!=', $user->id)->doesntExist()) {
+            return redirect()
+                ->route('spk.master.index', ['tab' => 'users'])
+                ->with('error', 'Tidak dapat menghapus satu-satunya akun Admin yang tersisa.');
+        }
+
+        $name = $user->name;
+        $user->delete();
+
+        return redirect()
+            ->route('spk.master.index', ['tab' => 'users'])
+            ->with('status', "Akun {$name} berhasil dihapus.");
     }
 
     /**

@@ -59,7 +59,7 @@
                 Pengaturan Sistem
             </div>
             <h1 class="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Master &amp; Konfigurasi SPK</h1>
-            <p class="mt-1 text-sm text-slate-600">Kelola daftar kriteria penilaian, batas kelayakan tempo (ToP), serta data pelanggan secara manual.</p>
+            <p class="mt-1 text-sm text-slate-600">Kelola daftar kriteria penilaian, batas kelayakan tempo (ToP), data pelanggan, serta akun pengguna sistem.</p>
         </div>
 
         <div class="inline-flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
@@ -74,6 +74,10 @@
             <a href="{{ route('spk.master.index', ['tab' => 'customers']) }}"
                class="px-3.5 py-2 rounded-lg transition-all {{ $activeTab === 'customers' ? 'bg-white text-blue-700 font-semibold shadow-2xs' : 'text-slate-600 hover:text-slate-900 font-medium' }}">
                 3. Data Pelanggan ({{ number_format($customers->total(), 0, ',', '.') }})
+            </a>
+            <a href="{{ route('spk.master.index', ['tab' => 'users']) }}"
+               class="px-3.5 py-2 rounded-lg transition-all {{ $activeTab === 'users' ? 'bg-white text-blue-700 font-semibold shadow-2xs' : 'text-slate-600 hover:text-slate-900 font-medium' }}">
+                4. Master User ({{ number_format($userStats['total'], 0, ',', '.') }})
             </a>
         </div>
     </div>
@@ -419,6 +423,146 @@
                 {{ $customers->links() }}
             </div>
         </section>
+    @elseif ($activeTab === 'users')
+        {{-- TAB 4: MASTER USER --}}
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+                <div class="text-xs font-medium text-slate-500">Total Akun Terdaftar</div>
+                <div class="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">{{ number_format($userStats['total'], 0, ',', '.') }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Seluruh akun dibuat oleh Admin tanpa registrasi publik.</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+                <div class="text-xs font-medium text-slate-500">Akun Admin</div>
+                <div class="mt-1 text-2xl font-bold font-mono-tabular text-indigo-700">{{ number_format($userStats['admin'], 0, ',', '.') }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Akses penuh termasuk Master Kriteria, Pelanggan, dan User.</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+                <div class="text-xs font-medium text-slate-500">Akun Manager</div>
+                <div class="mt-1 text-2xl font-bold font-mono-tabular text-emerald-700">{{ number_format($userStats['manager'], 0, ',', '.') }}</div>
+                <div class="mt-1 text-[11px] text-slate-500">Akses portofolio, drilldown, history, What-If, dan Inspector AHP.</div>
+            </div>
+        </div>
+
+        <section class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+                <form method="GET" action="{{ route('spk.master.index') }}" class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+                    <input type="hidden" name="tab" value="users">
+                    <input type="text"
+                           name="user_search"
+                           value="{{ $userSearch }}"
+                           placeholder="Cari nama atau email pengguna..."
+                           class="flex-1 min-w-[180px] max-w-sm px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600">
+                    <select name="user_role"
+                            class="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600">
+                        <option value="">Semua Role</option>
+                        <option value="{{ \App\Models\User::ROLE_ADMIN }}" @selected($userRoleFilter === \App\Models\User::ROLE_ADMIN)>Admin</option>
+                        <option value="{{ \App\Models\User::ROLE_MANAGER }}" @selected($userRoleFilter === \App\Models\User::ROLE_MANAGER)>Manager</option>
+                    </select>
+                    <button type="submit" class="px-4 py-2 bg-blue-700 text-white text-xs rounded-lg font-semibold hover:bg-blue-800 cursor-pointer">
+                        Filter
+                    </button>
+                    @if ($userSearch !== '' || $userRoleFilter !== '')
+                        <a href="{{ route('spk.master.index', ['tab' => 'users']) }}"
+                           class="px-3 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-white">
+                            Reset
+                        </a>
+                    @endif
+                </form>
+
+                <button type="button"
+                        x-on:click="openNewUser()"
+                        class="px-4 py-2 bg-blue-700 text-white text-xs font-semibold rounded-lg hover:bg-blue-800 cursor-pointer">
+                    + Tambah User
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500">
+                            <th class="text-left px-4 py-3">Nama Pengguna</th>
+                            <th class="text-left px-3 py-3">Email</th>
+                            <th class="text-left px-3 py-3">Role</th>
+                            <th class="text-left px-3 py-3">Terdaftar</th>
+                            <th class="text-right px-4 py-3">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($users as $managedUser)
+                            @php
+                                $isCurrentUser = auth()->id() === $managedUser->id;
+                                $isLastAdmin = $managedUser->isAdmin() && $userStats['admin'] <= 1;
+                                $userJson = [
+                                    'id' => $managedUser->id,
+                                    'name' => $managedUser->name,
+                                    'email' => $managedUser->email,
+                                    'role' => $managedUser->role,
+                                ];
+                            @endphp
+                            <tr class="hover:bg-slate-50/80 transition-colors">
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-semibold text-slate-900">{{ $managedUser->name }}</span>
+                                        @if ($isCurrentUser)
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                                Akun Anda
+                                            </span>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="px-3 py-3 font-mono-tabular text-slate-700">{{ $managedUser->email }}</td>
+                                <td class="px-3 py-3">
+                                    @if ($managedUser->isAdmin())
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            Admin
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            Manager
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-slate-500 font-mono-tabular">
+                                    {{ $managedUser->created_at?->format('d/m/Y H:i') ?? '—' }}
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                                    <button type="button"
+                                            x-on:click='openEditUser(@json($userJson))'
+                                            class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">
+                                        Edit
+                                    </button>
+                                    @if ($isCurrentUser || $isLastAdmin)
+                                        <span class="text-xs font-semibold text-slate-300 cursor-not-allowed"
+                                              title="{{ $isCurrentUser ? 'Tidak dapat menghapus akun yang sedang aktif' : 'Minimal harus ada satu akun Admin' }}">
+                                            Hapus
+                                        </span>
+                                    @else
+                                        <form method="POST"
+                                              action="{{ route('spk.master.users.destroy', $managedUser) }}"
+                                              onsubmit="return confirm('Hapus akun {{ $managedUser->name }} ({{ $managedUser->email }})?')"
+                                              class="inline">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline cursor-pointer">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="px-4 py-10 text-center text-xs text-slate-500">Tidak ada akun pengguna yang sesuai filter.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70">
+                {{ $users->links() }}
+            </div>
+        </section>
     @endif
 
     {{-- MODAL TAMBAH / EDIT KRITERIA --}}
@@ -687,6 +831,80 @@
             </form>
         </div>
     </div>
+
+    {{-- MODAL TAMBAH / EDIT USER --}}
+    <div x-show="userModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-900/35 backdrop-blur-xs" x-on:click="userModalOpen = false"></div>
+        <div class="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+                <div>
+                    <span class="text-xs font-semibold text-blue-700">Manajemen Akun Sistem</span>
+                    <h3 class="text-base font-bold text-slate-900" x-text="editingUserId ? 'Edit Akun Pengguna' : 'Tambah Akun Pengguna'"></h3>
+                </div>
+                <button type="button" x-on:click="userModalOpen = false" class="px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">Tutup</button>
+            </div>
+
+            <form method="POST"
+                  :action="editingUserId ? '/master/users/' + editingUserId : '{{ route('spk.master.users.store') }}'"
+                  class="p-5 space-y-4 text-xs">
+                @csrf
+                <template x-if="editingUserId">
+                    <input type="hidden" name="_method" value="PUT">
+                </template>
+
+                <div>
+                    <label class="block font-semibold text-slate-800 mb-1">Nama Lengkap</label>
+                    <input type="text" name="name" x-model="userForm.name" required placeholder="Misal: Budi Santoso"
+                           class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-800 mb-1">Alamat Email</label>
+                    <input type="email" name="email" x-model="userForm.email" required placeholder="nama@perusahaan.com"
+                           class="w-full px-3 py-2 font-mono-tabular bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-800 mb-1">Role Akses</label>
+                    <select name="role" x-model="userForm.role" required
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600">
+                        <option value="admin">Admin (Akses penuh termasuk Master &amp; User)</option>
+                        <option value="manager">Manager (Portofolio, History, What-If, Inspector AHP)</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                        <label class="block font-semibold text-slate-800 mb-1">
+                            Password
+                            <span x-show="editingUserId" class="font-normal text-slate-500">(Opsional)</span>
+                        </label>
+                        <input type="password" name="password" x-model="userForm.password"
+                               :required="!editingUserId" minlength="8" autocomplete="new-password"
+                               placeholder="Minimal 8 karakter"
+                               class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-800 mb-1">Konfirmasi Password</label>
+                        <input type="password" name="password_confirmation" x-model="userForm.password_confirmation"
+                               :required="!editingUserId || userForm.password.length > 0" minlength="8" autocomplete="new-password"
+                               placeholder="Ulangi password"
+                               class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600">
+                    </div>
+                </div>
+                <p x-show="editingUserId" class="text-[11px] text-slate-500">
+                    Kosongkan kolom password jika tidak ingin mengganti password akun ini.
+                </p>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" x-on:click="userModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer"
+                            x-text="editingUserId ? 'Simpan Perubahan User' : 'Buat Akun User'">
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -716,6 +934,15 @@
             },
             customerModalOpen: false,
             editingCustomerId: null,
+            userModalOpen: false,
+            editingUserId: null,
+            userForm: {
+                name: '',
+                email: '',
+                role: 'manager',
+                password: '',
+                password_confirmation: '',
+            },
             custForm: {
                 customer_code: '',
                 customer_name: '',
@@ -851,6 +1078,30 @@
                     billing_address: cust.billing_address || '',
                 };
                 this.customerModalOpen = true;
+            },
+
+            openNewUser() {
+                this.editingUserId = null;
+                this.userForm = {
+                    name: '',
+                    email: '',
+                    role: 'manager',
+                    password: '',
+                    password_confirmation: '',
+                };
+                this.userModalOpen = true;
+            },
+
+            openEditUser(u) {
+                this.editingUserId = u.id;
+                this.userForm = {
+                    name: u.name || '',
+                    email: u.email || '',
+                    role: u.role || 'manager',
+                    password: '',
+                    password_confirmation: '',
+                };
+                this.userModalOpen = true;
             },
         };
     }

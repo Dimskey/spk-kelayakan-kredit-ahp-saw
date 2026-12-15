@@ -7,10 +7,13 @@ use App\Models\AhpSession;
 use App\Models\Criterion;
 use App\Models\Customer;
 use App\Models\CustomerAssessment;
+use App\Models\User;
 use App\Services\Spk\CriteriaScoringRuleEngine;
 use App\Services\Spk\SawCalculatorService;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\SpkCriteriaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class SpkDatabaseSeederTest extends TestCase
@@ -110,5 +113,30 @@ class SpkDatabaseSeederTest extends TestCase
         $this->assertSame('NET_30', $assessment->recommended_top);
         $this->assertSame($assessment->id, $customer->activeAssessment->id);
         $this->assertCount(25, AhpComparison::where('ahp_session_id', $session->id)->get());
+    }
+
+    public function test_database_seeder_creates_one_admin_and_one_manager_user_idempotently(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $adminEmail = strtolower(trim((string) env('SEED_ADMIN_EMAIL', 'admin@mail.com'))) ?: 'admin@mail.com';
+        $adminPassword = (string) env('SEED_ADMIN_PASSWORD', 'password123') ?: 'password123';
+        $managerEmail = strtolower(trim((string) env('SEED_MANAGER_EMAIL', 'manager@spk.test'))) ?: 'manager@spk.test';
+        $managerPassword = (string) env('SEED_MANAGER_PASSWORD', 'password') ?: 'password';
+
+        $this->assertSame(1, User::where('role', User::ROLE_ADMIN)->count());
+        $this->assertSame(1, User::where('role', User::ROLE_MANAGER)->count());
+
+        $admin = User::where('email', $adminEmail)->first();
+        $manager = User::where('email', $managerEmail)->first();
+
+        $this->assertNotNull($admin);
+        $this->assertSame(User::ROLE_ADMIN, $admin->role);
+        $this->assertTrue(Hash::check($adminPassword, $admin->password));
+
+        $this->assertNotNull($manager);
+        $this->assertSame(User::ROLE_MANAGER, $manager->role);
+        $this->assertTrue(Hash::check($managerPassword, $manager->password));
     }
 }

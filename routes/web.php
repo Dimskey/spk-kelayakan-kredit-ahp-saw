@@ -53,6 +53,10 @@ Route::middleware('auth')->group(function () {
             Route::post('/customers', [SpkMasterController::class, 'storeCustomer'])->name('customers.store');
             Route::put('/customers/{customer}', [SpkMasterController::class, 'updateCustomer'])->name('customers.update');
             Route::delete('/customers/{customer}', [SpkMasterController::class, 'destroyCustomer'])->name('customers.destroy');
+
+            Route::post('/users', [SpkMasterController::class, 'storeUser'])->name('users.store');
+            Route::put('/users/{user}', [SpkMasterController::class, 'updateUser'])->name('users.update');
+            Route::delete('/users/{user}', [SpkMasterController::class, 'destroyUser'])->name('users.destroy');
         });
     });
 });

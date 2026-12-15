@@ -153,7 +153,7 @@
                         <div class="min-w-0 flex-1" :class="sidebarCollapsed ? 'lg:hidden' : ''">
                             <div class="truncate">Master &amp; Konfigurasi</div>
                             <div class="text-[11px] font-normal {{ request()->routeIs('spk.master.*') ? 'text-blue-600/80' : 'text-slate-400' }} truncate">
-                                Kriteria, batas nilai, pelanggan
+                                Kriteria, batas nilai, pelanggan, user
                             </div>
                         </div>
                     </a>
@@ -175,6 +175,11 @@
                            x-on:click="mobileSidebarOpen = false"
                            class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'customers' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
                             Data Pelanggan
+                        </a>
+                        <a href="{{ route('spk.master.index', ['tab' => 'users']) }}"
+                           x-on:click="mobileSidebarOpen = false"
+                           class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'users' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
+                            Master User
                         </a>
                     </div>
                 @endif

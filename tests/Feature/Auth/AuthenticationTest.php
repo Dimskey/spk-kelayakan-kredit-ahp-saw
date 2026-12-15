@@ -42,7 +42,7 @@ class AuthenticationTest extends TestCase
         $this->get('/register')->assertStatus(404);
     }
 
-    public function test_database_seeder_does_not_create_hardcoded_admin_user_without_env(): void
+    public function test_database_seeder_creates_default_admin_and_manager_without_env(): void
     {
         $keys = ['SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'SEED_MANAGER_EMAIL', 'SEED_MANAGER_PASSWORD'];
         $previous = [];
@@ -57,14 +57,29 @@ class AuthenticationTest extends TestCase
         try {
             $this->seed(DatabaseSeeder::class);
 
-            $this->assertSame(0, User::count());
-            $this->assertDatabaseMissing('users', ['email' => 'admin@spk.test']);
+            $this->assertSame(2, User::count());
+            $this->assertSame(1, User::where('role', User::ROLE_ADMIN)->count());
+            $this->assertSame(1, User::where('role', User::ROLE_MANAGER)->count());
+
+            $admin = User::where('email', 'admin@mail.com')->first();
+            $manager = User::where('email', 'manager@spk.test')->first();
+
+            $this->assertNotNull($admin);
+            $this->assertSame(User::ROLE_ADMIN, $admin->role);
+            $this->assertTrue(Hash::check('password123', $admin->password));
+
+            $this->assertNotNull($manager);
+            $this->assertSame(User::ROLE_MANAGER, $manager->role);
+            $this->assertTrue(Hash::check('password', $manager->password));
         } finally {
             foreach ($keys as $key) {
                 if ($previous[$key] !== null) {
                     putenv("{$key}={$previous[$key]}");
                     $_ENV[$key] = $previous[$key];
                     $_SERVER[$key] = $previous[$key];
+                } else {
+                    putenv($key);
+                    unset($_ENV[$key], $_SERVER[$key]);
                 }
             }
         }

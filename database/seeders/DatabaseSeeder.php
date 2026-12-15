@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
             $adminUser->update(['role' => User::ROLE_ADMIN]);
         }
 
-        $managerEmail = strtolower(trim((string) env('SEED_MANAGER_EMAIL', 'manager@spk.test'))) ?: 'manager@mail.com';
+        $managerEmail = strtolower(trim((string) env('SEED_MANAGER_EMAIL', 'manager@mail.com'))) ?: 'manager@mail.com';
         $managerPassword = (string) env('SEED_MANAGER_PASSWORD', 'password') ?: 'password123';
         $managerName = trim((string) env('SEED_MANAGER_NAME', 'Manager Kredit B2B')) ?: 'Manager Kredit B2B';
 

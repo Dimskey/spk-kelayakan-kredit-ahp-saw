@@ -13,7 +13,7 @@
         </div>
 
         @if (session('status'))
-            <div class="mb-4 px-3 py-2.5 rounded-sm border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-medium">
+            <div class="mb-4 px-3 py-2.5 rounded-sm border border-blue-300 bg-blue-50 text-blue-900 text-xs font-medium">
                 {{ session('status') }}
             </div>
         @endif

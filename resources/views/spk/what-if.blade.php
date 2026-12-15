@@ -100,7 +100,7 @@
                     <div class="text-[11px] font-bold uppercase tracking-wider text-blue-700">3. Arti Nilai</div>
                     <h3 class="text-xs font-bold text-slate-900">Benefit vs Cost</h3>
                     <p class="text-xs text-slate-600 leading-relaxed">
-                        <strong class="text-emerald-700">Benefit:</strong> skor makin besar (5) makin baik.<br>
+                        <strong class="text-blue-700">Benefit:</strong> skor makin besar (5) makin baik.<br>
                         <strong class="text-rose-700">Cost (Risiko):</strong> skor makin kecil (1) makin aman.
                     </p>
                 </div>
@@ -151,7 +151,7 @@
                     <div class="flex flex-wrap gap-2">
                         <button type="button"
                                 x-on:click="applyCustomerPreset('upgrade')"
-                                class="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer">
+                                class="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-xs font-semibold hover:bg-blue-100 transition-colors cursor-pointer">
                             Simulasi Dokumen Lengkap
                         </button>
                         <button type="button"
@@ -171,7 +171,7 @@
                                         <span class="text-xs font-semibold text-slate-900 ml-1" x-text="crit.name"></span>
                                     </div>
                                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
-                                          :class="crit.type === 'cost' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
+                                          :class="crit.type === 'cost' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-blue-200 bg-blue-50 text-blue-700'"
                                           x-text="crit.type === 'cost' ? 'Cost (Risiko)' : 'Benefit'"></span>
                                 </div>
 
@@ -221,7 +221,7 @@
                         </button>
                         <button type="button"
                                 x-on:click="applyPolicyPreset('growth')"
-                                class="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer">
+                                class="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-xs font-semibold hover:bg-blue-100 transition-colors cursor-pointer">
                             Ekspansi Kredit (0.75 / 0.55)
                         </button>
                     </div>
@@ -254,7 +254,7 @@
                         <div class="text-xs font-bold text-slate-900">Batas Skor Minimal Tempo Pembayaran</div>
                         <div>
                             <div class="flex justify-between text-xs mb-1.5">
-                                <span class="font-semibold text-emerald-700">Minimal Net 30 Hari</span>
+                                <span class="font-semibold text-blue-700">Minimal Net 30 Hari</span>
                                 <span class="font-mono-tabular font-bold text-slate-900" x-text="Number(thresholds.net_30).toFixed(2)"></span>
                             </div>
                             <input type="range" min="0.55" max="0.95" step="0.01"
@@ -302,7 +302,7 @@
                                 <span class="text-sm text-slate-400 line-through" x-text="`#${result.target_comparison.before.rank}`"></span>
                                 <span class="text-xl font-bold text-slate-900" x-text="`#${result.target_comparison.after.rank}`"></span>
                                 <span x-show="result.target_comparison.rank_delta !== 0"
-                                      :class="result.target_comparison.rank_delta > 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-rose-700 bg-rose-50 border-rose-200'"
+                                      :class="result.target_comparison.rank_delta > 0 ? 'text-blue-700 bg-blue-50 border-blue-200' : 'text-rose-700 bg-rose-50 border-rose-200'"
                                       class="text-[11px] font-bold px-1.5 py-0.5 rounded-md border"
                                       x-text="result.target_comparison.rank_delta > 0 ? `+${result.target_comparison.rank_delta}` : result.target_comparison.rank_delta"></span>
                             </div>
@@ -313,7 +313,7 @@
                             <div class="mt-1.5 flex items-baseline gap-2 font-mono-tabular">
                                 <span class="text-xl font-bold text-slate-900" x-text="result.target_comparison.after.preference_score.toFixed(4)"></span>
                                 <span x-show="result.target_comparison.score_delta !== 0"
-                                      :class="result.target_comparison.score_delta > 0 ? 'text-emerald-700' : 'text-rose-700'"
+                                      :class="result.target_comparison.score_delta > 0 ? 'text-blue-700' : 'text-rose-700'"
                                       class="text-xs font-bold"
                                       x-text="`${result.target_comparison.score_delta > 0 ? '+' : ''}${result.target_comparison.score_delta.toFixed(4)}`"></span>
                             </div>
@@ -412,7 +412,7 @@
                                     </td>
                                     <td class="px-4 py-3 font-mono-tabular">
                                         <span class="font-semibold text-slate-900" x-text="row.after_score.toFixed(4)"></span>
-                                        <span :class="row.score_delta >= 0 ? 'text-emerald-700' : 'text-rose-700'"
+                                        <span :class="row.score_delta >= 0 ? 'text-blue-700' : 'text-rose-700'"
                                               class="text-[11px] ml-1"
                                               x-text="`(${row.score_delta >= 0 ? '+' : ''}${row.score_delta.toFixed(4)})`"></span>
                                     </td>

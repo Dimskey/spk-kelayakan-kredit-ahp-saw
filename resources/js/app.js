@@ -184,7 +184,7 @@ window.creditSimulator = function () {
                     code: 'NET_30',
                     label: 'Kredit Tempo 30 Hari',
                     statusClass: 'status-net30',
-                    ringColor: '#047857',
+                    ringColor: '#1d4ed8',
                     note: 'Memenuhi ambang batas SAW ≥ 0.78 dan lulus audit legalitas tanpa flag risiko.',
                 };
             }
@@ -197,6 +197,91 @@ window.creditSimulator = function () {
             };
         },
     };
+};
+
+/**
+ * Shared same-origin async fetch + DOM swap helpers (Alpine v3 MutationObserver re-binds automatically).
+ */
+window.spkBuildGetUrl = function (form) {
+    const action = form.getAttribute('action') || window.location.pathname;
+    const url = new URL(action, window.location.origin);
+    const params = new URLSearchParams();
+
+    for (const [key, value] of new FormData(form).entries()) {
+        const str = typeof value === 'string' ? value.trim() : '';
+        if (str !== '' || key === 'tab') {
+            params.append(key, str);
+        }
+    }
+
+    url.search = params.toString();
+    return url.toString();
+};
+
+window.spkFetchDocument = async function (url, options = {}) {
+    const response = await fetch(url, {
+        credentials: 'same-origin',
+        redirect: 'follow',
+        ...options,
+        headers: {
+            Accept: 'text/html',
+            'X-SPK-Async': '1',
+            ...(options.headers || {}),
+        },
+    });
+
+    const html = await response.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    return {
+        ok: response.ok,
+        status: response.status,
+        url: response.url || url,
+        doc,
+    };
+};
+
+window.spkSyncLayoutSlots = function (doc) {
+    ['app-header-status', 'app-nav-actions', 'sidebar-master-sublinks'].forEach((id) => {
+        const current = document.getElementById(id);
+        const fresh = doc.getElementById(id);
+        if (current && fresh) {
+            current.innerHTML = fresh.innerHTML;
+        }
+    });
+
+    const freshToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    const currentTokenMeta = document.querySelector('meta[name="csrf-token"]');
+    if (freshToken && currentTokenMeta) {
+        currentTokenMeta.setAttribute('content', freshToken);
+    }
+};
+
+window.spkShouldInterceptLink = function (event, anchor) {
+    if (
+        !anchor ||
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0 ||
+        anchor.hasAttribute('download') ||
+        anchor.target === '_blank' ||
+        anchor.hasAttribute('data-no-async')
+    ) {
+        return false;
+    }
+
+    try {
+        const targetUrl = new URL(anchor.href, window.location.origin);
+        return (
+            targetUrl.origin === window.location.origin &&
+            targetUrl.pathname === window.location.pathname
+        );
+    } catch {
+        return false;
+    }
 };
 
 Alpine.start();

@@ -113,7 +113,7 @@
 
         <p class="mt-6 pt-5 border-t border-hairline text-center text-xs text-muted">
             Sudah memiliki akun?
-            <a href="{{ route('login') }}" class="font-semibold text-emerald-700 hover:underline">Masuk di sini</a>
+            <a href="{{ route('login') }}" class="font-semibold text-blue-700 hover:underline">Masuk di sini</a>
         </p>
     </div>
 @endsection

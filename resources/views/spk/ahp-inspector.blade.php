@@ -4,7 +4,7 @@
 
 @section('header_status')
     <div class="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-600 whitespace-nowrap shrink-0">
-        <span class="inline-block w-2 h-2 rounded-full shrink-0 {{ $activeSession->is_consistent ? 'bg-emerald-500' : 'bg-rose-500' }}"></span>
+        <span class="inline-block w-2 h-2 rounded-full shrink-0 {{ $activeSession->is_consistent ? 'bg-blue-500' : 'bg-rose-500' }}"></span>
         <span>CR <strong class="font-mono-tabular font-semibold text-slate-900">{{ number_format($activeSession->cr, 4) }}</strong></span>
         <span class="text-slate-300">&bull;</span>
         <span><strong class="font-mono-tabular text-slate-900">{{ $criteria->count() }}&times;{{ $criteria->count() }}</strong> Matriks</span>
@@ -21,7 +21,9 @@
            class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors">
             Kelola Kriteria ({{ $criteria->count() }})
         </a>
-        <form method="POST" action="{{ route('spk.ahp.reset') }}">
+        <form method="POST"
+              action="{{ route('spk.ahp.reset') }}"
+              x-on:submit.prevent="window.dispatchEvent(new CustomEvent('ahp-reset-baseline', { detail: { url: $el.action } }))">
             @csrf
             <button type="submit"
                     class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer">
@@ -46,12 +48,14 @@
     ])->values();
 @endphp
 
-<div x-data="ahpInspector()" class="space-y-6">
+<div x-data="ahpInspector()"
+     x-on:ahp-reset-baseline.window="resetBaseline($event.detail.url)"
+     class="space-y-6">
 
     @if (session('status'))
-        <div class="border border-emerald-200 bg-emerald-50 text-emerald-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+        <div data-flash-status="1" class="border border-blue-200 bg-blue-50 text-blue-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
             <span>{{ session('status') }}</span>
-            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-emerald-700 hover:text-emerald-950 cursor-pointer">Tutup</button>
+            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-blue-700 hover:text-blue-950 cursor-pointer">Tutup</button>
         </div>
     @endif
 
@@ -62,7 +66,7 @@
     @endif
 
     <div x-show="applyMessage" x-cloak class="border px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3"
-         :class="applyError ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'">
+         :class="applyError ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-blue-200 bg-blue-50 text-blue-900'">
         <span x-text="applyMessage"></span>
         <button type="button" x-on:click="applyMessage = null" class="text-xs font-semibold cursor-pointer">Tutup</button>
     </div>
@@ -127,7 +131,7 @@
         <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
             <div class="text-xs font-medium text-slate-500">Rasio Konsistensi (CR)</div>
             <div class="mt-1.5 text-xl font-bold font-mono-tabular"
-                 :class="calc.is_consistent ? 'text-emerald-700' : 'text-rose-700'"
+                 :class="calc.is_consistent ? 'text-blue-700' : 'text-rose-700'"
                  x-text="Number(calc.cr).toFixed(6)"></div>
             <div class="mt-1 text-[11px] text-slate-400">Syarat sah: &le; 0.1000</div>
         </div>
@@ -375,7 +379,8 @@
     </div>
 
     {{-- Criteria Reference & Session History --}}
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div id="ahp-static-panels">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <section class="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
             <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
                 <div>
@@ -451,6 +456,16 @@
                 @endforeach
             </div>
         </section>
+        </div>
+
+        @php
+            $ahpPageState = [
+                'calc' => $ahpCalculation,
+                'criteria' => $criteriaPayload,
+                'sessionName' => $activeSession->name,
+            ];
+        @endphp
+        <script type="application/json" id="ahp-page-state">@json($ahpPageState)</script>
     </div>
 </div>
 
@@ -468,6 +483,7 @@
             sessionName: '',
             loadingPreview: false,
             applying: false,
+            resetting: false,
             applyMessage: null,
             applyError: false,
             saatyOptions: [
@@ -602,11 +618,71 @@
                     this.savedMatrix = JSON.parse(JSON.stringify(this.matrix));
                     this.applyMessage = data.message;
                     this.applyError = false;
+
+                    try {
+                        const freshPage = await window.spkFetchDocument(window.location.href);
+                        const freshPanels = freshPage.doc.getElementById('ahp-static-panels');
+                        const currentPanels = document.getElementById('ahp-static-panels');
+                        if (freshPanels && currentPanels) {
+                            currentPanels.innerHTML = freshPanels.innerHTML;
+                        }
+                        window.spkSyncLayoutSlots(freshPage.doc);
+                    } catch {
+                        // ignore layout sync error after successful save
+                    }
                 } catch (err) {
                     this.applyError = true;
                     this.applyMessage = 'Terjadi kesalahan jaringan saat menyimpan bobot AHP.';
                 } finally {
                     this.applying = false;
+                }
+            },
+
+            async resetBaseline(url) {
+                if (this.resetting) return;
+                this.resetting = true;
+                this.applyMessage = null;
+                this.applyError = false;
+
+                try {
+                    const fd = new FormData();
+                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    fd.append('_token', token);
+
+                    const result = await window.spkFetchDocument(url, {
+                        method: 'POST',
+                        body: fd,
+                    });
+
+                    const freshPanels = result.doc.getElementById('ahp-static-panels');
+                    const currentPanels = document.getElementById('ahp-static-panels');
+                    if (freshPanels && currentPanels) {
+                        currentPanels.innerHTML = freshPanels.innerHTML;
+                    }
+                    window.spkSyncLayoutSlots(result.doc);
+
+                    const stateEl = result.doc.getElementById('ahp-page-state');
+                    if (stateEl) {
+                        const state = JSON.parse(stateEl.textContent);
+                        if (Array.isArray(state.criteria)) {
+                            this.criteria = state.criteria;
+                        }
+                        if (state.calc && Array.isArray(state.calc.raw_matrix)) {
+                            this.calc = state.calc;
+                            this.matrix = JSON.parse(JSON.stringify(state.calc.raw_matrix));
+                            this.savedMatrix = JSON.parse(JSON.stringify(state.calc.raw_matrix));
+                        }
+                    }
+
+                    this.sessionName = '';
+                    const statusText = result.doc.querySelector('[data-flash-status] span')?.textContent?.trim();
+                    this.applyMessage = statusText || 'Bobot AHP & kriteria dikembalikan ke Baseline Default.';
+                    this.applyError = false;
+                } catch (err) {
+                    this.applyError = true;
+                    this.applyMessage = 'Gagal mereset baseline AHP. Silakan coba lagi.';
+                } finally {
+                    this.resetting = false;
                 }
             }
         };

@@ -5,7 +5,7 @@
 @section('header_status')
     <div class="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-600 whitespace-nowrap shrink-0"
          title="Status konsistensi pembobotan AHP dan jumlah pelanggan yang dievaluasi">
-        <span class="inline-block w-2 h-2 rounded-full shrink-0 {{ $activeSession->is_consistent ? 'bg-emerald-500' : 'bg-rose-500' }}"></span>
+        <span class="inline-block w-2 h-2 rounded-full shrink-0 {{ $activeSession->is_consistent ? 'bg-blue-500' : 'bg-rose-500' }}"></span>
         <span>CR <strong class="font-mono-tabular font-semibold text-slate-900">{{ number_format($activeSession->cr, 4) }}</strong></span>
         <span class="text-slate-300">&bull;</span>
         <span><strong class="text-slate-900 font-mono-tabular">{{ $criteria->count() }}</strong> Kriteria</span>
@@ -31,6 +31,7 @@
         </button>
     @elseif ($selectedHistory)
         <a href="{{ route('spk.dashboard') }}"
+           x-on:click.prevent="window.dispatchEvent(new CustomEvent('dashboard-navigate', { detail: { url: $el.href } }))"
            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors">
             &larr; Kembali ke Data Aktif
         </a>
@@ -137,22 +138,30 @@
 
 <div x-data="spkDashboard()"
      x-on:keydown.window="handleGlobalKeydown($event)"
-     x-on:open-csv-modal.window="csvModalOpen = true"
-     x-on:open-history-modal.window="historyModalOpen = true"
+     x-on:open-csv-modal.window="modalError = null; csvModalOpen = true"
+     x-on:open-history-modal.window="modalError = null; historyModalOpen = true"
+     x-on:dashboard-navigate.window="loadUrl($event.detail.url)"
      class="space-y-6">
 
+    <div x-show="navLoading" x-cloak class="fixed top-0 left-0 right-0 z-50 h-0.5 bg-blue-600 animate-pulse"></div>
+
+    <div id="dashboard-live-region"
+         x-on:click="handleLiveClick($event)"
+         :class="navLoading ? 'opacity-65 pointer-events-none transition-opacity duration-150' : 'transition-opacity duration-150'"
+         class="space-y-6">
+
     @if (session('status'))
-        <div class="border border-emerald-200 bg-emerald-50 text-emerald-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+        <div class="border border-blue-200 bg-blue-50 text-blue-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-                <span class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                <span class="w-2 h-2 rounded-full bg-blue-600 shrink-0"></span>
                 <span>{{ session('status') }}</span>
             </div>
-            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-emerald-700 hover:text-emerald-950 cursor-pointer">Tutup</button>
+            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-blue-700 hover:text-blue-950 cursor-pointer">Tutup</button>
         </div>
     @endif
 
     @if ($errors->any())
-        <div class="border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 rounded-xl text-sm font-medium">
+        <div data-flash-error="1" class="border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 rounded-xl text-sm font-medium">
             {{ $errors->first() }}
         </div>
     @endif
@@ -173,13 +182,13 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-2xs">
-                <form method="GET" action="{{ route('spk.dashboard') }}" class="flex items-center gap-2">
+                <form method="GET" action="{{ route('spk.dashboard') }}" x-on:submit.prevent="submitFilterForm($event)" class="flex items-center gap-2">
                     <label for="history_id_select" class="text-xs font-semibold text-slate-600 whitespace-nowrap">
                         Periode Data:
                     </label>
                     <select id="history_id_select"
                             name="history_id"
-                            onchange="this.form.submit()"
+                            x-on:change="selectHistory($event.target.value)"
                             class="py-1.5 px-3 text-xs bg-slate-50 border rounded-lg text-slate-800 focus:outline-none focus:border-blue-600 max-w-[260px] {{ $selectedHistory ? 'border-amber-400 bg-amber-50/50 font-semibold' : 'border-slate-200' }}">
                         <option value="" @selected(! $selectedHistory)>Data Aktif Saat Ini (Live)</option>
                         @foreach ($histories as $hist)
@@ -221,7 +230,7 @@
                     @if ($isAdmin)
                         <form method="POST"
                               action="{{ route('spk.histories.destroy', $selectedHistory) }}"
-                              onsubmit="return confirm('Yakin ingin menghapus history perhitungan ini secara permanen?')">
+                              x-on:submit.prevent="submitActionForm($event, 'Yakin ingin menghapus history perhitungan ini secara permanen?')">
                             @csrf
                             @method('DELETE')
                             <button type="submit"
@@ -259,20 +268,20 @@
             {{-- Card 2: NET_30 --}}
             <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['top' => 'NET_30'])) }}"
                title="Klik untuk hanya menampilkan pelanggan yang direkomendasikan Net 30 Hari"
-               class="bg-white border rounded-xl p-4 shadow-2xs flex flex-col justify-between transition-all hover:shadow-sm hover:border-emerald-300 {{ $filters['top'] === 'NET_30' ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30' : 'border-slate-200' }}">
+               class="bg-white border rounded-xl p-4 shadow-2xs flex flex-col justify-between transition-all hover:shadow-sm hover:border-blue-300 {{ $filters['top'] === 'NET_30' ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30' : 'border-slate-200' }}">
                 <div class="flex items-center justify-between gap-1.5">
-                    <span class="text-xs font-semibold text-emerald-800">Layak Net 30</span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-tabular font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                    <span class="text-xs font-semibold text-blue-800">Layak Net 30</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-tabular font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0">
                         &ge; {{ number_format($thresholds['net_30'], 2) }}
                     </span>
                 </div>
                 <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold font-mono-tabular text-emerald-700">{{ number_format($macro['net_30'], 0, ',', '.') }}</span>
-                    <span class="text-xs font-mono-tabular font-semibold text-emerald-700">{{ number_format($macro['net_30_pct'], 1) }}%</span>
+                    <span class="text-2xl font-bold font-mono-tabular text-blue-700">{{ number_format($macro['net_30'], 0, ',', '.') }}</span>
+                    <span class="text-xs font-mono-tabular font-semibold text-blue-700">{{ number_format($macro['net_30_pct'], 1) }}%</span>
                 </div>
                 <div class="mt-3 space-y-1.5">
                     <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                        <div class="h-full rounded-full bg-emerald-600" style="width: {{ min(100, $macro['net_30_pct']) }}%"></div>
+                        <div class="h-full rounded-full bg-blue-600" style="width: {{ min(100, $macro['net_30_pct']) }}%"></div>
                     </div>
                     <div class="text-[11px] text-slate-500">Profil kuat &amp; lengkap</div>
                 </div>
@@ -331,9 +340,9 @@
                 <div class="mt-2 space-y-2">
                     <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['policy_gap' => 'upgrade_candidate'])) }}"
                        title="Pelanggan lama CBD yang kini memenuhi syarat kredit tempo"
-                       class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors {{ $filters['policy_gap'] === 'upgrade_candidate' ? 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-slate-700' }}">
+                       class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors {{ $filters['policy_gap'] === 'upgrade_candidate' ? 'border-blue-500 bg-blue-50 text-blue-900 font-semibold' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-slate-700' }}">
                         <span class="truncate">Bisa Naik Kredit</span>
-                        <span class="font-mono-tabular font-bold text-emerald-700 shrink-0">{{ number_format($macro['upgrade_candidates'], 0, ',', '.') }}</span>
+                        <span class="font-mono-tabular font-bold text-blue-700 shrink-0">{{ number_format($macro['upgrade_candidates'], 0, ',', '.') }}</span>
                     </a>
                     <a href="{{ route('spk.dashboard', array_merge($baseQuery, ['policy_gap' => 'risk_exposure'])) }}"
                        title="Pelanggan bertempo yang sebaiknya dikembalikan ke tunai/CBD"
@@ -364,7 +373,7 @@
                             <thead>
                                 <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500">
                                     <th class="text-left px-4 py-2.5">Bentuk Badan Usaha (C1)</th>
-                                    <th class="text-right px-3.5 py-2.5 text-emerald-700">Net 30</th>
+                                    <th class="text-right px-3.5 py-2.5 text-blue-700">Net 30</th>
                                     <th class="text-right px-3.5 py-2.5 text-amber-700">Net 14</th>
                                     <th class="text-right px-3.5 py-2.5 text-rose-700">CBD</th>
                                     <th class="text-right px-4 py-2.5 text-slate-700">Total</th>
@@ -379,12 +388,12 @@
                                                 <span>{{ $row['label'] }}</span>
                                             </a>
                                         </td>
-                                        @foreach (['NET_30' => 'emerald', 'NET_14' => 'amber', 'CBD' => 'rose'] as $topKey => $tone)
+                                        @foreach (['NET_30' => 'blue', 'NET_14' => 'amber', 'CBD' => 'rose'] as $topKey => $tone)
                                             @php
                                                 $cnt = $row[$topKey];
                                                 $isActiveCell = (string) $filters['c1'] === (string) $c1Score && $filters['top'] === $topKey;
                                                 $cellBg = $cnt > 0
-                                                    ? ($tone === 'emerald' ? 'bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100/80' : ($tone === 'amber' ? 'bg-amber-50/60 text-amber-800 hover:bg-amber-100/80' : 'bg-rose-50/50 text-rose-800 hover:bg-rose-100/70'))
+                                                    ? ($tone === 'blue' ? 'bg-blue-50/60 text-blue-800 hover:bg-blue-100/80' : ($tone === 'amber' ? 'bg-amber-50/60 text-amber-800 hover:bg-amber-100/80' : 'bg-rose-50/50 text-rose-800 hover:bg-rose-100/70'))
                                                     : 'text-slate-300';
                                             @endphp
                                             <td class="p-0 text-right border-l border-slate-100">
@@ -424,7 +433,7 @@
                                 <thead>
                                     <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500">
                                         <th class="text-left px-4 py-2.5">Tipe Pelanggan</th>
-                                        <th class="text-right px-3 py-2.5 text-emerald-700">Risiko Rendah</th>
+                                        <th class="text-right px-3 py-2.5 text-blue-700">Risiko Rendah</th>
                                         <th class="text-right px-3 py-2.5 text-amber-700">Sedang</th>
                                         <th class="text-right px-3 py-2.5 text-rose-700">Tinggi</th>
                                         <th class="text-right px-4 py-2.5 text-slate-700">Total</th>
@@ -438,12 +447,12 @@
                                                     {{ $row['label'] }}
                                                 </a>
                                             </td>
-                                            @foreach ([1 => 'emerald', 3 => 'amber', 5 => 'rose'] as $c5Score => $tone)
+                                            @foreach ([1 => 'blue', 3 => 'amber', 5 => 'rose'] as $c5Score => $tone)
                                                 @php
                                                     $cnt = $row[$c5Score];
                                                     $isActiveCell = (string) $filters['c4'] === (string) $c4Score && (string) $filters['c5'] === (string) $c5Score;
                                                     $cellBg = $cnt > 0
-                                                        ? ($tone === 'emerald' ? 'bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100/80' : ($tone === 'amber' ? 'bg-amber-50/60 text-amber-800 hover:bg-amber-100/80' : 'bg-rose-50/50 text-rose-800 hover:bg-rose-100/70'))
+                                                        ? ($tone === 'blue' ? 'bg-blue-50/60 text-blue-800 hover:bg-blue-100/80' : ($tone === 'amber' ? 'bg-amber-50/60 text-amber-800 hover:bg-amber-100/80' : 'bg-rose-50/50 text-rose-800 hover:bg-rose-100/70'))
                                                         : 'text-slate-300';
                                                 @endphp
                                                 <td class="p-0 text-right border-l border-slate-100">
@@ -498,7 +507,7 @@
                             <div class="px-2.5 py-2 bg-white border border-slate-200 rounded-lg" title="{{ $criterion->name }} — {{ $typeHint }}">
                                 <div class="flex items-center justify-between gap-1 text-[11px] text-slate-500">
                                     <span class="font-mono-tabular font-semibold text-slate-700">{{ $criterion->code }}</span>
-                                    <span class="{{ $criterion->type === 'cost' ? 'text-rose-600' : 'text-emerald-700' }} text-[10px]">{{ $typeShort }}</span>
+                                    <span class="{{ $criterion->type === 'cost' ? 'text-rose-600' : 'text-blue-700' }} text-[10px]">{{ $typeShort }}</span>
                                 </div>
                                 <div class="mt-0.5 font-mono-tabular font-bold text-slate-900">{{ number_format($criterion->weight * 100, 1) }}%</div>
                             </div>
@@ -570,7 +579,7 @@
         </div>
 
         {{-- Filter & Search Toolbar --}}
-        <form method="GET" action="{{ route('spk.dashboard') }}" class="px-5 py-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center gap-2.5 text-xs">
+        <form method="GET" action="{{ route('spk.dashboard') }}" x-on:submit.prevent="submitFilterForm($event)" class="px-5 py-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center gap-2.5 text-xs">
             @if ($selectedHistory)
                 <input type="hidden" name="history_id" value="{{ $selectedHistory->id }}">
             @endif
@@ -587,7 +596,7 @@
                 <span class="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-tabular text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded bg-white" title="Tekan tombol / untuk mencari cepat">/</span>
             </div>
 
-            <select name="top" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+            <select name="top" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                 <option value="">Semua Rekomendasi</option>
                 <option value="NET_30" @selected($filters['top'] === 'NET_30')>Net 30 Hari (Layak)</option>
                 <option value="NET_14" @selected($filters['top'] === 'NET_14')>Net 14 Hari (Bersyarat)</option>
@@ -595,7 +604,7 @@
             </select>
 
             @if ($hasMatrixA)
-                <select name="c1" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+                <select name="c1" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                     <option value="">Semua Badan Usaha</option>
                     @foreach ($entityLabels as $score => $label)
                         <option value="{{ $score }}" @selected((string) $filters['c1'] === (string) $score)>{{ $label }} ({{ $score }})</option>
@@ -604,7 +613,7 @@
             @endif
 
             @if (in_array('C4', $activeCodes, true))
-                <select name="c4" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+                <select name="c4" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                     <option value="">Semua Tipe</option>
                     <option value="5" @selected((string) $filters['c4'] === '5')>Reseller (Skor 5)</option>
                     <option value="3" @selected((string) $filters['c4'] === '3')>Enduser / Lainnya (Skor 3)</option>
@@ -612,7 +621,7 @@
             @endif
 
             @if (in_array('C5', $activeCodes, true))
-                <select name="c5" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+                <select name="c5" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                     <option value="">Semua Tingkat Risiko</option>
                     @foreach ($fraudLabels as $score => $label)
                         <option value="{{ $score }}" @selected((string) $filters['c5'] === (string) $score)>{{ $label }}</option>
@@ -620,13 +629,13 @@
                 </select>
             @endif
 
-            <select name="policy_gap" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+            <select name="policy_gap" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                 <option value="">Semua Status Term</option>
                 <option value="upgrade_candidate" @selected($filters['policy_gap'] === 'upgrade_candidate')>Bisa Naik Kredit (CBD &rarr; Kredit)</option>
                 <option value="risk_exposure" @selected($filters['policy_gap'] === 'risk_exposure')>Evaluasi Risiko (Tempo &rarr; CBD)</option>
             </select>
 
-            <select name="per_page" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono-tabular text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
+            <select name="per_page" x-on:change="submitFilterForm($event.target.form)" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono-tabular text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600">
                 <option value="25" @selected((int) $filters['per_page'] === 25)>25 baris</option>
                 <option value="50" @selected((int) $filters['per_page'] === 50)>50 baris</option>
                 <option value="100" @selected((int) $filters['per_page'] === 100)>100 baris</option>
@@ -712,7 +721,7 @@
                             <td class="px-2.5 py-2.5 whitespace-nowrap">
                                 <span class="font-mono-tabular text-[11px] text-slate-600">{{ $cust->current_payment_term ?: '-' }}</span>
                                 @if ($isGapUpgrade)
-                                    <span class="ml-1 inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">Naik</span>
+                                    <span class="ml-1 inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-md">Naik</span>
                                 @elseif ($isGapExposure)
                                     <span class="ml-1 inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded-md">Risiko</span>
                                 @endif
@@ -735,7 +744,7 @@
                             <td class="px-2.5 py-2.5 text-right font-mono-tabular whitespace-nowrap">
                                 <div class="font-bold text-slate-900">{{ number_format($assessment->preference_score, 4) }}</div>
                                 <div class="mt-1 ml-auto w-14 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                    <div class="h-full rounded-full {{ $assessment->recommended_top === 'NET_30' ? 'bg-emerald-600' : ($assessment->recommended_top === 'NET_14' ? 'bg-amber-500' : 'bg-rose-600') }}"
+                                    <div class="h-full rounded-full {{ $assessment->recommended_top === 'NET_30' ? 'bg-blue-600' : ($assessment->recommended_top === 'NET_14' ? 'bg-amber-500' : 'bg-rose-600') }}"
                                          style="width: {{ min(100, round($assessment->preference_score * 100)) }}%"></div>
                                 </div>
                             </td>
@@ -774,6 +783,28 @@
             </div>
         </div>
     </section>
+
+        @php
+            $dashboardHistorySummary = [
+                'sessionName' => $activeSession->name,
+                'cr' => number_format($activeSession->cr, 4),
+                'total' => number_format($macro['total'], 0, ',', '.'),
+                'net30' => $macro['net_30'],
+                'net14' => $macro['net_14'],
+                'cbd' => $macro['cbd'],
+            ];
+            $dashboardPageState = [
+                'pageCustomers' => $pageCustomersPayload,
+                'criteriaMeta' => $criteriaPayload,
+                'dossierUrlTemplate' => $selectedHistory
+                    ? route('spk.histories.dossier', ['history' => $selectedHistory->id, 'item' => '__ID__'])
+                    : route('spk.customers.dossier', ['customer' => '__ID__']),
+                'selectedHistoryId' => $selectedHistory?->id,
+                'historySummary' => $dashboardHistorySummary,
+            ];
+        @endphp
+        <script type="application/json" id="dashboard-page-state">@json($dashboardPageState)</script>
+    </div>
 
     {{-- SLIDE-OVER DRAWER: PROFIL & RINCIAN PENILAIAN PELANGGAN --}}
     <div x-show="dossierOpen"
@@ -888,8 +919,8 @@
                             <p class="font-medium text-slate-800 leading-relaxed" x-text="dossierData.underwriting_narrative.verdict_summary"></p>
                             <p class="text-slate-600 leading-relaxed" x-text="dossierData.underwriting_narrative.policy_comparison"></p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                                <div class="p-3 rounded-lg bg-emerald-50/70 border border-emerald-100">
-                                    <div class="text-xs font-bold text-emerald-800 mb-1.5">Faktor Pendukung</div>
+                                <div class="p-3 rounded-lg bg-blue-50/70 border border-blue-100">
+                                    <div class="text-xs font-bold text-blue-800 mb-1.5">Faktor Pendukung</div>
                                     <ul class="space-y-1 text-slate-700 list-disc list-inside">
                                         <template x-for="(str, i) in dossierData.underwriting_narrative.strengths" :key="'str-' + i">
                                             <li x-text="str"></li>
@@ -1154,8 +1185,13 @@
                     </div>
                     <button type="button" x-on:click="csvModalOpen = false" class="px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">Tutup</button>
                 </div>
-                <form method="POST" action="{{ route('spk.import.csv') }}" enctype="multipart/form-data" class="p-5 space-y-4 text-xs">
+                <form method="POST"
+                      action="{{ route('spk.import.csv') }}"
+                      enctype="multipart/form-data"
+                      x-on:submit.prevent="submitModalForm($event, 'csv')"
+                      class="p-5 space-y-4 text-xs">
                     @csrf
+                    <div x-show="modalError" x-cloak class="px-3.5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium" x-text="modalError"></div>
                     <div>
                         <label class="block font-semibold text-slate-800 mb-1.5">Unggah File CSV Baru (Opsional)</label>
                         <input type="file"
@@ -1196,7 +1232,10 @@
 
                     <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                         <button type="button" x-on:click="csvModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg font-medium text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
-                        <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer">Jalankan Impor &amp; Evaluasi</button>
+                        <button type="submit"
+                                :disabled="submittingForm"
+                                class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                                x-text="submittingForm ? 'Mengimpor...' : 'Jalankan Impor & Evaluasi'"></button>
                     </div>
                 </form>
             </div>
@@ -1213,19 +1252,23 @@
                     </div>
                     <button type="button" x-on:click="historyModalOpen = false" class="px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">Tutup</button>
                 </div>
-                <form method="POST" action="{{ route('spk.histories.store') }}" class="p-5 space-y-4 text-xs">
+                <form method="POST"
+                      action="{{ route('spk.histories.store') }}"
+                      x-on:submit.prevent="submitModalForm($event, 'history')"
+                      class="p-5 space-y-4 text-xs">
                     @csrf
+                    <div x-show="modalError" x-cloak class="px-3.5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium" x-text="modalError"></div>
                     <div class="p-3.5 rounded-xl border border-blue-200 bg-blue-50/70 text-blue-950 space-y-1.5">
                         <div class="font-bold">Ringkasan Kondisi Saat Ini:</div>
                         <div class="font-mono-tabular text-[11px] flex flex-wrap gap-x-3 gap-y-1">
-                            <span>Kebijakan: <strong>{{ $activeSession->name }}</strong></span>
-                            <span>CR: <strong>{{ number_format($activeSession->cr, 4) }}</strong></span>
-                            <span>Total: <strong>{{ number_format($macro['total'], 0, ',', '.') }}</strong></span>
+                            <span>Kebijakan: <strong x-text="historySummary.sessionName">{{ $activeSession->name }}</strong></span>
+                            <span>CR: <strong x-text="historySummary.cr">{{ number_format($activeSession->cr, 4) }}</strong></span>
+                            <span>Total: <strong x-text="historySummary.total">{{ number_format($macro['total'], 0, ',', '.') }}</strong></span>
                         </div>
                         <div class="font-mono-tabular text-[11px] text-blue-900">
-                            Net 30: <strong>{{ $macro['net_30'] }}</strong> &middot;
-                            Net 14: <strong>{{ $macro['net_14'] }}</strong> &middot;
-                            CBD: <strong>{{ $macro['cbd'] }}</strong>
+                            Net 30: <strong x-text="historySummary.net30">{{ $macro['net_30'] }}</strong> &middot;
+                            Net 14: <strong x-text="historySummary.net14">{{ $macro['net_14'] }}</strong> &middot;
+                            CBD: <strong x-text="historySummary.cbd">{{ $macro['cbd'] }}</strong>
                         </div>
                     </div>
 
@@ -1252,7 +1295,10 @@
 
                     <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                         <button type="button" x-on:click="historyModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg font-medium text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
-                        <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer">Simpan ke Arsip</button>
+                        <button type="submit"
+                                :disabled="submittingForm"
+                                class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                                x-text="submittingForm ? 'Menyimpan...' : 'Simpan ke Arsip'"></button>
                     </div>
                 </form>
             </div>
@@ -1286,6 +1332,159 @@
             compareModalOpen: false,
             csvModalOpen: false,
             historyModalOpen: false,
+            navLoading: false,
+            submittingForm: false,
+            modalError: null,
+            selectedHistoryId: @js($selectedHistory?->id),
+            historySummary: @js($dashboardHistorySummary),
+            _navAbort: null,
+
+            init() {
+                window.addEventListener('popstate', () => {
+                    this.loadUrl(window.location.href, false);
+                });
+            },
+
+            handleLiveClick(e) {
+                const anchor = e.target.closest('a[href]');
+                if (!window.spkShouldInterceptLink(e, anchor)) return;
+                e.preventDefault();
+                this.loadUrl(anchor.href, true);
+            },
+
+            selectHistory(historyId) {
+                const base = '{{ route('spk.dashboard') }}';
+                const url = historyId ? `${base}?history_id=${encodeURIComponent(historyId)}` : base;
+                this.loadUrl(url, true);
+            },
+
+            submitFilterForm(formOrEvent) {
+                const form = formOrEvent?.target?.tagName === 'FORM' ? formOrEvent.target : formOrEvent;
+                if (!form) return;
+                const url = window.spkBuildGetUrl(form);
+                this.loadUrl(url, true);
+            },
+
+            applyFetchedDoc(result, pushHistory = true) {
+                try {
+                    const destPath = new URL(result.url, window.location.origin).pathname;
+                    if (destPath === '/login') {
+                        window.location.href = result.url;
+                        return false;
+                    }
+                } catch {
+                    // ignore
+                }
+
+                const fresh = result.doc.getElementById('dashboard-live-region');
+                const current = document.getElementById('dashboard-live-region');
+                if (!fresh || !current) {
+                    window.location.href = result.url;
+                    return false;
+                }
+
+                current.innerHTML = fresh.innerHTML;
+                window.spkSyncLayoutSlots(result.doc);
+
+                const stateEl = result.doc.getElementById('dashboard-page-state');
+                if (stateEl) {
+                    try {
+                        const state = JSON.parse(stateEl.textContent);
+                        const historyChanged = this.selectedHistoryId !== state.selectedHistoryId;
+                        this.pageCustomers = state.pageCustomers || [];
+                        this.criteriaMeta = state.criteriaMeta || [];
+                        this.dossierUrlTemplate = state.dossierUrlTemplate || this.dossierUrlTemplate;
+                        this.selectedHistoryId = state.selectedHistoryId ?? null;
+                        if (state.historySummary) {
+                            this.historySummary = state.historySummary;
+                        }
+                        if (historyChanged) {
+                            this.compareList = [];
+                            this.compareModalOpen = false;
+                            this.dossierOpen = false;
+                        } else {
+                            const validIds = new Set(this.pageCustomers.map(c => c.id));
+                            this.compareList = this.compareList.filter(id => validIds.has(id));
+                        }
+                    } catch {
+                        // ignore JSON parse error
+                    }
+                }
+
+                if (pushHistory && result.url && result.url !== window.location.href) {
+                    window.history.pushState({}, '', result.url);
+                }
+
+                return true;
+            },
+
+            async loadUrl(url, pushHistory = true) {
+                if (this._navAbort) {
+                    this._navAbort.abort();
+                }
+                const controller = new AbortController();
+                this._navAbort = controller;
+                this.navLoading = true;
+
+                try {
+                    const result = await window.spkFetchDocument(url, { signal: controller.signal });
+                    this.applyFetchedDoc(result, pushHistory);
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                    window.location.href = url;
+                } finally {
+                    if (this._navAbort === controller) {
+                        this.navLoading = false;
+                        this._navAbort = null;
+                    }
+                }
+            },
+
+            async submitActionForm(e, confirmMessage = null) {
+                if (confirmMessage && !window.confirm(confirmMessage)) return;
+                const form = e.target;
+                this.navLoading = true;
+
+                try {
+                    const result = await window.spkFetchDocument(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                    });
+                    this.applyFetchedDoc(result, true);
+                } catch {
+                    form.submit();
+                } finally {
+                    this.navLoading = false;
+                }
+            },
+
+            async submitModalForm(e, modalKey) {
+                const form = e.target;
+                if (this.submittingForm) return;
+                this.submittingForm = true;
+                this.modalError = null;
+
+                try {
+                    const result = await window.spkFetchDocument(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                    });
+                    const errEl = result.doc.querySelector('[data-flash-error]');
+                    if (errEl) {
+                        this.modalError = errEl.textContent.trim();
+                        return;
+                    }
+
+                    if (modalKey === 'csv') this.csvModalOpen = false;
+                    if (modalKey === 'history') this.historyModalOpen = false;
+                    form.reset();
+                    this.applyFetchedDoc(result, true);
+                } catch {
+                    this.modalError = 'Gagal memproses permintaan. Silakan coba lagi.';
+                } finally {
+                    this.submittingForm = false;
+                }
+            },
 
             handleGlobalKeydown(e) {
                 if (e.key === 'Escape') {
@@ -1379,7 +1578,7 @@
             },
 
             segmentColor(idx) {
-                return ['bg-blue-700', 'bg-indigo-600', 'bg-sky-500', 'bg-emerald-600', 'bg-amber-500', 'bg-slate-600', 'bg-cyan-600'][idx % 7];
+                return ['bg-blue-700', 'bg-indigo-600', 'bg-sky-500', 'bg-blue-500', 'bg-amber-500', 'bg-slate-600', 'bg-cyan-600'][idx % 7];
             }
         };
     }

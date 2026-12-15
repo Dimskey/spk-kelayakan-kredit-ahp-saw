@@ -6,7 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>@yield('title', config('app.name', 'SPK Kredit B2B (AHP-SAW)'))</title>
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=blue-1">
+    <link rel="shortcut icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=blue-1">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -159,25 +160,26 @@
                     </a>
 
                     {{-- Sub-links under Master (visible when expanded) --}}
-                    <div class="pl-9 pr-2 pt-0.5 space-y-0.5 text-xs"
+                    <div id="sidebar-master-sublinks"
+                         class="pl-9 pr-2 pt-0.5 space-y-0.5 text-xs"
                          :class="sidebarCollapsed ? 'lg:hidden' : ''">
                         <a href="{{ route('spk.master.index', ['tab' => 'criteria']) }}"
-                           x-on:click="mobileSidebarOpen = false"
+                           x-on:click="mobileSidebarOpen = false; if (window.location.pathname === '/master' && !$event.metaKey && !$event.ctrlKey && !$event.shiftKey) { $event.preventDefault(); window.dispatchEvent(new CustomEvent('master-navigate', { detail: { url: $el.href } })); }"
                            class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab', 'criteria') === 'criteria' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
                             Kriteria Penilaian
                         </a>
                         <a href="{{ route('spk.master.index', ['tab' => 'thresholds']) }}"
-                           x-on:click="mobileSidebarOpen = false"
+                           x-on:click="mobileSidebarOpen = false; if (window.location.pathname === '/master' && !$event.metaKey && !$event.ctrlKey && !$event.shiftKey) { $event.preventDefault(); window.dispatchEvent(new CustomEvent('master-navigate', { detail: { url: $el.href } })); }"
                            class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'thresholds' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
                             Batas Nilai Tempo (ToP)
                         </a>
                         <a href="{{ route('spk.master.index', ['tab' => 'customers']) }}"
-                           x-on:click="mobileSidebarOpen = false"
+                           x-on:click="mobileSidebarOpen = false; if (window.location.pathname === '/master' && !$event.metaKey && !$event.ctrlKey && !$event.shiftKey) { $event.preventDefault(); window.dispatchEvent(new CustomEvent('master-navigate', { detail: { url: $el.href } })); }"
                            class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'customers' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
                             Data Pelanggan
                         </a>
                         <a href="{{ route('spk.master.index', ['tab' => 'users']) }}"
-                           x-on:click="mobileSidebarOpen = false"
+                           x-on:click="mobileSidebarOpen = false; if (window.location.pathname === '/master' && !$event.metaKey && !$event.ctrlKey && !$event.shiftKey) { $event.preventDefault(); window.dispatchEvent(new CustomEvent('master-navigate', { detail: { url: $el.href } })); }"
                            class="block px-2.5 py-1.5 rounded-lg transition-colors {{ request()->routeIs('spk.master.*') && request('tab') === 'users' ? 'text-blue-800 font-semibold bg-blue-50/70' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
                             Master User
                         </a>
@@ -259,10 +261,12 @@
                         </svg>
                     </button>
 
-                    @yield('header_status')
+                    <div id="app-header-status" class="contents">
+                        @yield('header_status')
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-2.5 shrink-0">
+                <div id="app-nav-actions" class="flex items-center gap-2.5 shrink-0">
                     @yield('nav_actions')
                 </div>
             </header>

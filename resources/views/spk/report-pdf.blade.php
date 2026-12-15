@@ -31,7 +31,7 @@
             text-align: center;
         }
         .header-banner {
-            background-color: #eef7ef;
+            background-color: #eff6ff;
             border: 1.5px solid #86efac;
             border-radius: 6px;
             padding: 12px 14px;
@@ -42,7 +42,7 @@
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.8px;
-            color: #047857;
+            color: #1d4ed8;
             margin-bottom: 3px;
         }
         .header-title {
@@ -71,9 +71,9 @@
         .section-title {
             font-size: 11px;
             font-weight: bold;
-            color: #064e3b;
-            background-color: #eef7ef;
-            border-left: 4px solid #047857;
+            color: #1e3a8a;
+            background-color: #eff6ff;
+            border-left: 4px solid #1d4ed8;
             padding: 5px 8px;
             margin: 14px 0 8px 0;
             page-break-after: avoid;
@@ -151,9 +151,9 @@
             font-weight: bold;
         }
         .badge-net30 {
-            background-color: #ecfdf5;
-            color: #047857;
-            border: 1px solid #a7f3d0;
+            background-color: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
         }
         .badge-net14 {
             background-color: #fffbeb;
@@ -227,9 +227,9 @@
                     Min {{ number_format($macro['min_score'], 4) }} · Avg {{ number_format($macro['avg_score'], 4) }} · Max {{ number_format($macro['max_score'], 4) }}
                 </div>
             </td>
-            <td style="background-color: #f0fdf4;">
-                <div class="kpi-label" style="color: #047857;">Layak Kredit · NET_30</div>
-                <div class="kpi-value mono" style="color: #047857;">{{ number_format($macro['net_30'], 0, ',', '.') }} ({{ number_format($macro['net_30_pct'], 1) }}%)</div>
+            <td style="background-color: #eff6ff;">
+                <div class="kpi-label" style="color: #1d4ed8;">Layak Kredit · NET_30</div>
+                <div class="kpi-value mono" style="color: #1d4ed8;">{{ number_format($macro['net_30'], 0, ',', '.') }} ({{ number_format($macro['net_30_pct'], 1) }}%)</div>
                 <div class="muted mono" style="font-size: 7.5px;">V_i >= {{ number_format((float) $thresholds['net_30'], 2) }}</div>
             </td>
             <td style="background-color: #fffbeb;">
@@ -429,7 +429,7 @@
                         <td class="text-right mono"><strong>{{ number_format($topSample->getWeightedFor($criterion->code), 4) }}</strong></td>
                     </tr>
                 @endforeach
-                <tr style="background-color: #eef7ef; font-weight: bold;">
+                <tr style="background-color: #eff6ff; font-weight: bold;">
                     <td colspan="4" class="text-right">Total Nilai Preferensi Akhir (V_i) &rarr; Rekomendasi {{ $topSample->recommended_top }}</td>
                     <td class="text-right mono">{{ number_format((float) $topSample->preference_score, 4) }}</td>
                 </tr>

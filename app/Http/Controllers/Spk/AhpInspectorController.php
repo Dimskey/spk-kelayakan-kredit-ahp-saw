@@ -131,17 +131,50 @@ class AhpInspectorController extends Controller
             ->with('status', $message);
     }
 
-    public function reset(): RedirectResponse
+    public function reset(Request $request): JsonResponse|RedirectResponse
     {
         app(SpkCriteriaSeeder::class)->run();
         $summary = $this->orchestrator->recalculateForActiveSession();
 
+        $message = sprintf(
+            'Bobot AHP & kriteria dikembalikan ke Baseline Default (5 Kriteria, CR = %.4f) dan %d pelanggan diperbarui.',
+            $summary['cr'],
+            $summary['total']
+        );
+
+        if ($request->input('return_to') === 'master') {
+            return redirect()
+                ->route('spk.master.index', ['tab' => 'criteria'])
+                ->with('status', $message);
+        }
+
+        if ($request->expectsJson()) {
+            $criteria = Criterion::active()->orderBy('sort_order')->orderBy('id')->get();
+            $activeSession = AhpSession::where('is_active', true)->firstOrFail();
+            $matrix = $activeSession->raw_matrix_snapshot
+                ?: $this->ahpCalculator->buildReciprocalMatrix($criteria->count(), []);
+            $calc = $this->ahpCalculator->calculate($matrix);
+
+            return response()->json([
+                'message' => $message,
+                'matrix' => $matrix,
+                'calc' => $calc,
+                'criteria' => $criteria->map(fn ($c) => [
+                    'id' => $c->id,
+                    'code' => $c->code,
+                    'name' => $c->name,
+                    'type' => $c->type,
+                    'weight' => (float) $c->weight,
+                ])->values(),
+                'session_name' => $activeSession->name,
+                'cr' => (float) $activeSession->cr,
+                'is_consistent' => (bool) $activeSession->is_consistent,
+                'matrix_size' => (int) $activeSession->matrix_size,
+            ]);
+        }
+
         return redirect()
             ->route('spk.ahp.inspector')
-            ->with('status', sprintf(
-                'Bobot AHP & kriteria dikembalikan ke Baseline Default (5 Kriteria, CR = %.4f) dan %d pelanggan diperbarui.',
-                $summary['cr'],
-                $summary['total']
-            ));
+            ->with('status', $message);
     }
 }

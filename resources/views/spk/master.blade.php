@@ -37,17 +37,32 @@
     ])->values();
 @endphp
 
-<div x-data="masterConsole()" class="space-y-6">
+<div x-data="masterConsole()"
+     x-on:master-navigate.window="loadUrl($event.detail.url)"
+     class="space-y-6">
+
+    <div x-show="navLoading" x-cloak class="fixed top-0 left-0 right-0 z-50 h-0.5 bg-blue-600 animate-pulse"></div>
+
+    <div id="master-live-region"
+         x-on:click="handleLiveClick($event)"
+         :class="navLoading ? 'opacity-65 pointer-events-none transition-opacity duration-150' : 'transition-opacity duration-150'"
+         class="space-y-6">
 
     @if (session('status'))
-        <div class="border border-emerald-200 bg-emerald-50 text-emerald-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+        <div class="border border-blue-200 bg-blue-50 text-blue-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
             <span>{{ session('status') }}</span>
-            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-emerald-700 hover:text-emerald-950 cursor-pointer">Tutup</button>
+            <button type="button" onclick="this.parentElement.remove()" class="text-xs font-semibold text-blue-700 hover:text-blue-950 cursor-pointer">Tutup</button>
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div data-flash-error="1" class="border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 rounded-xl text-sm font-medium">
+            {{ session('error') }}
         </div>
     @endif
 
     @if ($errors->any())
-        <div class="border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 rounded-xl text-sm font-medium">
+        <div data-flash-error="1" class="border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 rounded-xl text-sm font-medium">
             {{ $errors->first() }}
         </div>
     @endif
@@ -94,7 +109,7 @@
                 <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                     <div class="text-xs font-medium text-slate-500">Jenis Kriteria Aktif</div>
                     <div class="mt-2 text-xs text-slate-700 flex flex-wrap gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">Benefit: {{ $criteria->where('is_active', true)->where('type', 'benefit')->count() }}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">Benefit: {{ $criteria->where('is_active', true)->where('type', 'benefit')->count() }}</span>
                         <span class="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-200">Cost: {{ $criteria->where('is_active', true)->where('type', 'cost')->count() }}</span>
                         @if ($criteria->where('is_active', true)->whereIn('type', ['target', 'threshold'])->count() > 0)
                             <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold border border-amber-200">Target/Ambang: {{ $criteria->where('is_active', true)->whereIn('type', ['target', 'threshold'])->count() }}</span>
@@ -116,8 +131,9 @@
                         <p class="text-xs text-slate-500">Setiap perubahan otomatis menyinkronkan matriks bobot AHP dan peringkat pelanggan</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <form method="POST" action="{{ route('spk.ahp.reset') }}">
+                        <form method="POST" action="{{ route('spk.ahp.reset') }}" x-on:submit.prevent="submitActionForm($event)">
                             @csrf
+                            <input type="hidden" name="return_to" value="master">
                             <button type="submit" class="px-3 py-2 text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-100 rounded-lg text-slate-700 cursor-pointer">
                                 Kembalikan 5 Kriteria Awal
                             </button>
@@ -180,7 +196,7 @@
                                         {{ $criterion->is_active ? number_format($criterion->weight * 100, 2) . '%' : '0.00%' }}
                                     </td>
                                     <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
-                                        <form method="POST" action="{{ route('spk.master.criteria.toggle', $criterion) }}" class="inline">
+                                        <form method="POST" action="{{ route('spk.master.criteria.toggle', $criterion) }}" x-on:submit.prevent="submitActionForm($event)" class="inline">
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit"
@@ -197,7 +213,7 @@
                                         </button>
                                         <form method="POST"
                                               action="{{ route('spk.master.criteria.destroy', $criterion) }}"
-                                              onsubmit="return confirm('Hapus kriteria {{ $criterion->code }}?')"
+                                              x-on:submit.prevent="submitActionForm($event, 'Hapus kriteria {{ $criterion->code }}?')"
                                               class="inline">
                                             @csrf
                                             @method('DELETE')
@@ -224,7 +240,7 @@
                     <h2 class="text-sm font-bold text-slate-900">Pengaturan Skor Minimal Net 30, Net 14, dan CBD</h2>
                 </div>
 
-                <form method="POST" action="{{ route('spk.master.thresholds.update') }}" class="p-5 space-y-5 text-xs">
+                <form method="POST" action="{{ route('spk.master.thresholds.update') }}" x-on:submit.prevent="submitActionForm($event)" class="p-5 space-y-5 text-xs">
                     @csrf
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -283,7 +299,7 @@
 
                 <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs">
                     <span class="text-slate-600">Kembalikan ke batas nilai standar (0.80 / 0.60)?</span>
-                    <form method="POST" action="{{ route('spk.master.thresholds.reset') }}">
+                    <form method="POST" action="{{ route('spk.master.thresholds.reset') }}" x-on:submit.prevent="submitActionForm($event)">
                         @csrf
                         <button type="submit" class="px-3.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-100 rounded-lg font-semibold text-slate-700 cursor-pointer">
                             Reset Default (0.80 / 0.60)
@@ -308,7 +324,7 @@
     @if ($activeTab === 'customers')
         <section class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
             <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-                <form method="GET" action="{{ route('spk.master.index') }}" class="flex items-center gap-2 flex-1 min-w-[240px]">
+                <form method="GET" action="{{ route('spk.master.index') }}" x-on:submit.prevent="submitFilterForm($event)" class="flex items-center gap-2 flex-1 min-w-[240px]">
                     <input type="hidden" name="tab" value="customers">
                     <input type="text"
                            name="customer_search"
@@ -400,7 +416,7 @@
                                     </button>
                                     <form method="POST"
                                           action="{{ route('spk.master.customers.destroy', $cust) }}"
-                                          onsubmit="return confirm('Hapus pelanggan {{ $cust->customer_code }}?')"
+                                          x-on:submit.prevent="submitActionForm($event, 'Hapus pelanggan {{ $cust->customer_code }}?')"
                                           class="inline">
                                         @csrf
                                         @method('DELETE')
@@ -438,14 +454,14 @@
             </div>
             <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                 <div class="text-xs font-medium text-slate-500">Akun Manager</div>
-                <div class="mt-1 text-2xl font-bold font-mono-tabular text-emerald-700">{{ number_format($userStats['manager'], 0, ',', '.') }}</div>
+                <div class="mt-1 text-2xl font-bold font-mono-tabular text-blue-700">{{ number_format($userStats['manager'], 0, ',', '.') }}</div>
                 <div class="mt-1 text-[11px] text-slate-500">Akses portofolio, drilldown, history, What-If, dan Inspector AHP.</div>
             </div>
         </div>
 
         <section class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
             <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-                <form method="GET" action="{{ route('spk.master.index') }}" class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+                <form method="GET" action="{{ route('spk.master.index') }}" x-on:submit.prevent="submitFilterForm($event)" class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
                     <input type="hidden" name="tab" value="users">
                     <input type="text"
                            name="user_search"
@@ -453,6 +469,7 @@
                            placeholder="Cari nama atau email pengguna..."
                            class="flex-1 min-w-[180px] max-w-sm px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600">
                     <select name="user_role"
+                            x-on:change="submitFilterForm($event.target.form)"
                             class="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600">
                         <option value="">Semua Role</option>
                         <option value="{{ \App\Models\User::ROLE_ADMIN }}" @selected($userRoleFilter === \App\Models\User::ROLE_ADMIN)>Admin</option>
@@ -517,7 +534,7 @@
                                             Admin
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                                             Manager
                                         </span>
                                     @endif
@@ -539,7 +556,7 @@
                                     @else
                                         <form method="POST"
                                               action="{{ route('spk.master.users.destroy', $managedUser) }}"
-                                              onsubmit="return confirm('Hapus akun {{ $managedUser->name }} ({{ $managedUser->email }})?')"
+                                              x-on:submit.prevent="submitActionForm($event, 'Hapus akun {{ $managedUser->name }} ({{ $managedUser->email }})?')"
                                               class="inline">
                                             @csrf
                                             @method('DELETE')
@@ -565,6 +582,17 @@
         </section>
     @endif
 
+        @php
+            $masterPageState = [
+                'criteriaList' => $criteriaJsPayload,
+                'thresholdNet30' => (float) $thresholds['net_30'],
+                'thresholdNet14' => (float) $thresholds['net_14'],
+                'previewCustomerId' => (string) ($sampleCustomers->first()?->id ?? ''),
+            ];
+        @endphp
+        <script type="application/json" id="master-page-state">@json($masterPageState)</script>
+    </div>
+
     {{-- MODAL TAMBAH / EDIT KRITERIA --}}
     <div x-show="criterionModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/35 backdrop-blur-xs" x-on:click="criterionModalOpen = false"></div>
@@ -579,11 +607,13 @@
 
             <form method="POST"
                   :action="editingCriterionId ? '/master/criteria/' + editingCriterionId : '{{ route('spk.master.criteria.store') }}'"
+                  x-on:submit.prevent="submitModalForm($event, 'criterion')"
                   class="p-5 space-y-4 text-xs">
                 @csrf
                 <template x-if="editingCriterionId">
                     <input type="hidden" name="_method" value="PUT">
                 </template>
+                <div x-show="modalError" x-cloak class="px-3.5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium" x-text="modalError"></div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
@@ -703,8 +733,10 @@
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                     <button type="button" x-on:click="criterionModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
-                    <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer">
-                        Simpan &amp; Sinkronkan SPK
+                    <button type="submit"
+                            :disabled="submittingForm"
+                            class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                            x-text="submittingForm ? 'Menyimpan...' : 'Simpan & Sinkronkan SPK'">
                     </button>
                 </div>
             </form>
@@ -725,11 +757,13 @@
 
             <form method="POST"
                   :action="editingCustomerId ? '/master/customers/' + editingCustomerId : '{{ route('spk.master.customers.store') }}'"
+                  x-on:submit.prevent="submitModalForm($event, 'customer')"
                   class="p-5 space-y-3.5 text-xs">
                 @csrf
                 <template x-if="editingCustomerId">
                     <input type="hidden" name="_method" value="PUT">
                 </template>
+                <div x-show="modalError" x-cloak class="px-3.5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium" x-text="modalError"></div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
@@ -824,8 +858,10 @@
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                     <button type="button" x-on:click="customerModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
-                    <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer">
-                        Simpan &amp; Evaluasi Pelanggan
+                    <button type="submit"
+                            :disabled="submittingForm"
+                            class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                            x-text="submittingForm ? 'Menyimpan...' : 'Simpan & Evaluasi Pelanggan'">
                     </button>
                 </div>
             </form>
@@ -846,11 +882,13 @@
 
             <form method="POST"
                   :action="editingUserId ? '/master/users/' + editingUserId : '{{ route('spk.master.users.store') }}'"
+                  x-on:submit.prevent="submitModalForm($event, 'user')"
                   class="p-5 space-y-4 text-xs">
                 @csrf
                 <template x-if="editingUserId">
                     <input type="hidden" name="_method" value="PUT">
                 </template>
+                <div x-show="modalError" x-cloak class="px-3.5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium" x-text="modalError"></div>
 
                 <div>
                     <label class="block font-semibold text-slate-800 mb-1">Nama Lengkap</label>
@@ -898,8 +936,10 @@
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                     <button type="button" x-on:click="userModalOpen = false" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
-                    <button type="submit" class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer"
-                            x-text="editingUserId ? 'Simpan Perubahan User' : 'Buat Akun User'">
+                    <button type="submit"
+                            :disabled="submittingForm"
+                            class="px-4 py-2 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                            x-text="submittingForm ? 'Menyimpan...' : (editingUserId ? 'Simpan Perubahan User' : 'Buat Akun User')">
                     </button>
                 </div>
             </form>
@@ -936,6 +976,10 @@
             editingCustomerId: null,
             userModalOpen: false,
             editingUserId: null,
+            navLoading: false,
+            submittingForm: false,
+            modalError: null,
+            _navAbort: null,
             userForm: {
                 name: '',
                 email: '',
@@ -962,6 +1006,7 @@
             },
 
             openNewCriterion() {
+                this.modalError = null;
                 this.editingCriterionId = null;
                 this.previewOutput = null;
                 this.cForm = {
@@ -983,6 +1028,7 @@
             openEditCriterion(id) {
                 const found = this.criteriaList.find(c => c.id === id);
                 if (!found) return;
+                this.modalError = null;
                 this.editingCriterionId = id;
                 this.previewOutput = null;
                 this.cForm = {
@@ -1037,6 +1083,7 @@
             },
 
             openNewCustomer() {
+                this.modalError = null;
                 this.editingCustomerId = null;
                 this.custForm = {
                     customer_code: '',
@@ -1059,6 +1106,7 @@
             },
 
             openEditCustomer(cust) {
+                this.modalError = null;
                 this.editingCustomerId = cust.id;
                 this.custForm = {
                     customer_code: cust.customer_code || '',
@@ -1081,6 +1129,7 @@
             },
 
             openNewUser() {
+                this.modalError = null;
                 this.editingUserId = null;
                 this.userForm = {
                     name: '',
@@ -1093,6 +1142,7 @@
             },
 
             openEditUser(u) {
+                this.modalError = null;
                 this.editingUserId = u.id;
                 this.userForm = {
                     name: u.name || '',
@@ -1102,6 +1152,143 @@
                     password_confirmation: '',
                 };
                 this.userModalOpen = true;
+            },
+
+            init() {
+                window.addEventListener('popstate', () => {
+                    this.loadUrl(window.location.href, false);
+                });
+            },
+
+            handleLiveClick(e) {
+                const anchor = e.target.closest('a[href]');
+                if (!window.spkShouldInterceptLink(e, anchor)) return;
+                e.preventDefault();
+                this.loadUrl(anchor.href, true);
+            },
+
+            submitFilterForm(formOrEvent) {
+                const form = formOrEvent?.target?.tagName === 'FORM' ? formOrEvent.target : formOrEvent;
+                if (!form) return;
+                const url = window.spkBuildGetUrl(form);
+                this.loadUrl(url, true);
+            },
+
+            applyFetchedDoc(result, pushHistory = true) {
+                try {
+                    const destPath = new URL(result.url, window.location.origin).pathname;
+                    if (destPath === '/login') {
+                        window.location.href = result.url;
+                        return false;
+                    }
+                } catch {
+                    // ignore
+                }
+
+                const fresh = result.doc.getElementById('master-live-region');
+                const current = document.getElementById('master-live-region');
+                if (!fresh || !current) {
+                    window.location.href = result.url;
+                    return false;
+                }
+
+                current.innerHTML = fresh.innerHTML;
+                window.spkSyncLayoutSlots(result.doc);
+
+                const stateEl = result.doc.getElementById('master-page-state');
+                if (stateEl) {
+                    try {
+                        const state = JSON.parse(stateEl.textContent);
+                        if (Array.isArray(state.criteriaList)) {
+                            this.criteriaList = state.criteriaList;
+                        }
+                        if (typeof state.thresholdNet30 === 'number') {
+                            this.thresholdNet30 = state.thresholdNet30;
+                        }
+                        if (typeof state.thresholdNet14 === 'number') {
+                            this.thresholdNet14 = state.thresholdNet14;
+                        }
+                        if (typeof state.previewCustomerId === 'string') {
+                            this.previewCustomerId = state.previewCustomerId;
+                        }
+                    } catch {
+                        // ignore JSON parse error
+                    }
+                }
+
+                if (pushHistory && result.url && result.url !== window.location.href) {
+                    window.history.pushState({}, '', result.url);
+                }
+
+                return true;
+            },
+
+            async loadUrl(url, pushHistory = true) {
+                if (this._navAbort) {
+                    this._navAbort.abort();
+                }
+                const controller = new AbortController();
+                this._navAbort = controller;
+                this.navLoading = true;
+
+                try {
+                    const result = await window.spkFetchDocument(url, { signal: controller.signal });
+                    this.applyFetchedDoc(result, pushHistory);
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                    window.location.href = url;
+                } finally {
+                    if (this._navAbort === controller) {
+                        this.navLoading = false;
+                        this._navAbort = null;
+                    }
+                }
+            },
+
+            async submitActionForm(e, confirmMessage = null) {
+                if (confirmMessage && !window.confirm(confirmMessage)) return;
+                const form = e.target;
+                this.navLoading = true;
+
+                try {
+                    const result = await window.spkFetchDocument(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                    });
+                    this.applyFetchedDoc(result, true);
+                } catch {
+                    form.submit();
+                } finally {
+                    this.navLoading = false;
+                }
+            },
+
+            async submitModalForm(e, modalKey) {
+                const form = e.target;
+                if (this.submittingForm) return;
+                this.submittingForm = true;
+                this.modalError = null;
+
+                try {
+                    const result = await window.spkFetchDocument(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                    });
+                    const errEl = result.doc.querySelector('[data-flash-error]');
+                    if (errEl) {
+                        this.modalError = errEl.textContent.trim();
+                        return;
+                    }
+
+                    if (modalKey === 'criterion') this.criterionModalOpen = false;
+                    if (modalKey === 'customer') this.customerModalOpen = false;
+                    if (modalKey === 'user') this.userModalOpen = false;
+                    this.applyFetchedDoc(result, true);
+                } catch {
+                    this.modalError = 'Gagal menyimpan perubahan. Silakan coba lagi.';
+                } finally {
+                    this.submittingForm = false;
+                }
             },
         };
     }
